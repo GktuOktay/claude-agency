@@ -10,7 +10,7 @@ Commit `843d9ec7b9e62fe05080a8d70924eee1d53c93bf` yalnız test değişikliklerin
 Kırmızıda `ok` olan 0060 satırları bugünkü davranışı koruyanlardır (geçer, reddedilir, soru kalır).
 
 ## Yeşil kanıt
-`GUARD TESTS GREEN: 5919 passed, 0 failed`; `node harness/bin/lint.js` `LINT GREEN: 106 ok, 0 failed`.
+`GUARD TESTS GREEN: 5922 passed, 0 failed`; `node harness/bin/lint.js` `LINT GREEN: 106 ok, 0 failed`.
 
 ## AC-10 sayımları (base -> head)
 | Sayım (`harness/guard.js`, satır) | base | head |
@@ -19,14 +19,15 @@ Kırmızıda `ok` olan 0060 satırları bugünkü davranışı koruyanlardır (g
 | `refuse` | 34 | 35 |
 | `closed(` | 0 | 6 |
 
-`git diff --numstat <base> -- harness`: `README.md` 2/1, `guard.js` 91/14, `test/guard.sh` 125/5.
+`git diff --numstat <base> -- harness`: `README.md` 2/1, `guard.js` 94/17, `test/guard.sh` 132/5.
 
 ## Rulings
 - Ruling: `gh repo sync` `depo yönetimi.` sorusunu aynı satırda `closed` ile sorar, öbür `repo` sözcükleri eskisi gibi — satır sayımı (AC-10) ve 7.3 tablosu birlikte sağlanır — yanlışsa tek satır düzeltmesi.
 - Ruling: `GIT_*=` yalnız komut yerinde ya da `export` komutunda klasörü "bilinmiyor" yapar — `echo GIT_DIR=x` sormasın — yanlışsa bir koşulun gevşetilmesi.
 - Ruling: yalnız atamadan oluşan parça da "komut okundu" sayılır — fail closed — yanlışsa `X=1; gh pr merge --merge` boşuna sorulur.
 - Ruling: `gh pr edit` kısa seçeneklerinin hepsi değer alır kabul edilir (`BFbmt`) — `-B` küme içinde de okunur — yanlışsa boşuna soru.
-- Ruling: AC-2'nin "40 s" sınırı iki kanca çağrısı için toplam 80 s altı olarak ölçülür — satır sayısı az kalır — yanlışsa çağrı başına ölçüm eklenir.
+- Ruling: AC-2'nin "40 s" sınırı her kanca çağrısı için ayrı ölçülür (kip başına bir satır); ölçülen: `git` `rev-parse`'ta asılıyken default 5 s, auto 5 s — AC her çağrıyı sınırlar — yanlışsa iki fazla test satırı.
+- Ruling: betik önbelleği `moved` ve `ran` işaretlerini de saklar — ikinci okumada atlanan betiğin işareti kayboluyor, `dash -c 'gh repo set-default a/b'` ardından yalnız yorumsuz okumada görünen birleştirme sessiz geçiyordu (7.1) — yanlışsa boşuna soru.
 - Ruling: kırmızı commit'ten sonra satır başındaki yeni `t` çağrıları girintilendi (davranış aynı) — `site-data.js --check` satır başını sayar (9. bölüm) — yok.
 
 ## Kırmızı `FAIL` satırları (geçici klasör `$T` olarak kısaltıldı)

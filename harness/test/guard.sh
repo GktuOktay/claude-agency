@@ -3093,9 +3093,16 @@ G60=$(PATH="$GPATH"; command -v git)
 g60() { mkdir -p "$S60/$1"; printf '#!/bin/sh\ncase "$*" in *%s*) %s;; esac\nexec "%s" "$@"\n' "$2" "$3" "$G60" > "$S60/$1/git"; chmod +x "$S60/$1/git"; }
 g60 gitfail rev-parse 'exit 128'; g60 githang rev-parse 'exec sleep 30'; g60 toplevel 'rev-parse\ --show-toplevel' 'exec sleep 30'
 ( GPATH="$S60/gitfail:$GPATH"; a60 "0060 AC-2 git fails at rev-parse" "$R0" "$F60" "cd $WT && gh pr merge 5"; echo "$pass $fail" > "$S60/n" ); read -r pass fail < "$S60/n"
-b60s=$(date +%s)
-( GPATH="$S60/githang:$GPATH"; a60 "0060 AC-2 git hangs at rev-parse" "$R0" "$F60" "cd $WT && gh pr merge 5"; echo "$pass $fail" > "$S60/n" ); read -r pass fail < "$S60/n"
-  t "0060 AC-2 the two hanging calls end within 40 s each" yes "$([ $(($(date +%s)-b60s)) -lt 80 ] && echo yes || echo no)"
+( GPATH="$S60/githang:$GPATH"; c="cd $WT && gh pr merge 5"
+  for md in default auto; do
+    b60s=$(date +%s); got=$(gb "$R0" "$R0" "$c" $md $E60); b60s=$(($(date +%s)-b60s))
+    if [ $md = auto ]; then t "0060 AC-2 git hangs at rev-parse ($md): $c" deny,yes "$got,$(errhas "$F60")"
+    else t "0060 AC-2 git hangs at rev-parse ($md): $c" ask,yes "$got,$(has "$F60")"; fi
+    echo "time  0060 AC-2 git hangs at rev-parse ($md): $b60s s"
+    t "0060 AC-2 git hangs at rev-parse ($md): the call ends within 40 s" yes "$([ $b60s -lt 40 ] && echo yes || echo no)"
+  done; echo "$pass $fail" > "$S60/n" ); read -r pass fail < "$S60/n"
+# a script text already read is skipped on a later reading: its "target changed" mark must still hold the merge
+a60 "0060 AC-1 cached script" "$R0" "$F60" "$(printf "dash -c 'gh repo set-default a/b'\ntrue # '\nx' ; gh pr merge 5 ; echo 'y\nz # '")"
 
 for c in "cd $WT &&" 'git switch feat/y &&' 'git co feat/x &&' 'gh pr checkout 7 &&' 'gh pr co 7 &&' "bash -c 'git switch feat/x' &&"; do
   a60 "0060 AC-3" "$R0" "$F60" "$c gh pr merge --merge"

@@ -2051,7 +2051,7 @@ function bashBranch(ev) {
     return out;
   };
   const scripts = new Set(); let flatRead = 0; let level = 0;
-  // S-62: a script text read once at a level, with the same state, is not read again (its GH_* assignments are applied again);
+  // S-62: a script text read once at a level, with the same state, is not read again (its GH_* assignments and state marks are applied again);
   // at most SCRIPT_CAP script reads per call, past that the call asks.
   const readDone = new Map(); let reads = 0; const SCRIPT_CAP = 32;
   // The content of a substitution is judged at that point of the call, before the command it belongs to; a branch switch in it carries on.
@@ -2071,14 +2071,14 @@ function bashBranch(ev) {
         for (const sc of scriptsOf(sg)) {
           scripts.add(sc.text);
           const key = JSON.stringify([level, foreign > 0 || sc.foreign, !!sc.odd, st, ghAsg, sc.text]);
-          if (readDone.has(key)) { ghAsg = ghAsg.concat(readDone.get(key)); continue; }
+          if (readDone.has(key)) { const r = readDone.get(key); ghAsg = ghAsg.concat(r.asg); st.moved = st.moved || r.moved; st.ran = st.ran || r.ran; continue; }
           if (reads >= SCRIPT_CAP) { envelope(READWHY); continue; }
           reads++;
           const keep = Object.assign({}, st); const g0 = ghAsg.length; level++; if (sc.foreign) foreign++;
           if (sc.odd) st.dirs = null;
           judgeList(shLex(sc.text, true).segs, true);
           level--; if (sc.foreign) foreign--; restore(keep);
-          readDone.set(key, ghAsg.slice(g0));
+          readDone.set(key, { asg: ghAsg.slice(g0), moved: st.moved, ran: st.ran });
         }
       }
       judgeWords(sg, inText);
