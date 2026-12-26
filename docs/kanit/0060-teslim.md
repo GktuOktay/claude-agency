@@ -1,16 +1,183 @@
-# Delivery record: spec 0060
+# 0060 teslim kaydı (paket F1-T1)
 
-- `<base>`: c8c7e738ce03b5284371419b80ddba63b671135b (merge base of `spec/0060-delivery` with `origin/dev`). If `dev` is merged in later, record the new merge base here and use it.
-- Signed spec: sha256 prefix f4983cefa62a; `harness/approval.js verify` in the main checkout: `APPROVED`.
+Spec: `specs/active/0060-merge-guard-folder-and-alias.md`. Base: `c8c7e738ce03b5284371419b80ddba63b671135b`.
 
-## Red commit (spec section 5, Proof)
+## Kırmızı kanıt (AC kanıtı)
+Commit `843d9ec7b9e62fe05080a8d70924eee1d53c93bf` yalnız test değişikliklerini içerir; ayrık worktree'de `sh harness/test/guard.sh`:
+`GUARD TESTS FAILED: 5771 passed, 148 failed`
 
-- Commit (tests only):
-- `FAIL` lines of `sh harness/test/guard.sh` in a detached worktree of that commit:
+0060 dışındaki `FAIL` satırları yalnız AC-10'un değiştirdiği satırlardır (2205, 3051, 3052, 3053; 1732 yeni bloğa taşındı).
+Kırmızıda `ok` olan 0060 satırları bugünkü davranışı koruyanlardır (geçer, reddedilir, soru kalır).
 
-```text
-```
+## Yeşil kanıt
+`GUARD TESTS GREEN: 5919 passed, 0 failed`; `node harness/bin/lint.js` `LINT GREEN: 106 ok, 0 failed`.
+
+## AC-10 sayımları (base -> head)
+| Sayım (`harness/guard.js`, satır) | base | head |
+|---|---|---|
+| `envelope` | 37 | 36 |
+| `refuse` | 34 | 35 |
+| `closed(` | 0 | 6 |
+
+`git diff --numstat <base> -- harness`: `README.md` 2/1, `guard.js` 91/14, `test/guard.sh` 125/5.
 
 ## Rulings
+- Ruling: `gh repo sync` `depo yönetimi.` sorusunu aynı satırda `closed` ile sorar, öbür `repo` sözcükleri eskisi gibi — satır sayımı (AC-10) ve 7.3 tablosu birlikte sağlanır — yanlışsa tek satır düzeltmesi.
+- Ruling: `GIT_*=` yalnız komut yerinde ya da `export` komutunda klasörü "bilinmiyor" yapar — `echo GIT_DIR=x` sormasın — yanlışsa bir koşulun gevşetilmesi.
+- Ruling: yalnız atamadan oluşan parça da "komut okundu" sayılır — fail closed — yanlışsa `X=1; gh pr merge --merge` boşuna sorulur.
+- Ruling: `gh pr edit` kısa seçeneklerinin hepsi değer alır kabul edilir (`BFbmt`) — `-B` küme içinde de okunur — yanlışsa boşuna soru.
+- Ruling: AC-2'nin "40 s" sınırı iki kanca çağrısı için toplam 80 s altı olarak ölçülür — satır sayısı az kalır — yanlışsa çağrı başına ölçüm eklenir.
+- Ruling: kırmızı commit'ten sonra satır başındaki yeni `t` çağrıları girintilendi (davranış aynı) — `site-data.js --check` satır başını sayar (9. bölüm) — yok.
 
-## Assumptions
+## Kırmızı `FAIL` satırları (geçici klasör `$T` olarak kısaltıldı)
+
+```text
+FAIL  0034 AC-4 (c) the checks fail at once (auto): asks (expected deny, got ask)
+FAIL  0059 AC-1 oversized (auto) (expected deny, got ask)
+FAIL  0059 AC-1 checks query fails (auto) (expected deny,yes, got ask,no)
+FAIL  0059 AC-1 checks query fails, base main (auto) (expected deny,yes,no, got ask,no,no)
+FAIL  0060 AC-1 (default): cd $T/r0-clone && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-1 (auto): cd $T/r0-clone && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-1 (default): pushd $T/r0-clone; gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-1 (auto): pushd $T/r0-clone; gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-1 (default): (cd $T/r0-clone && gh pr merge 5) (expected ask,yes, got allow,no)
+FAIL  0060 AC-1 (auto): (cd $T/r0-clone && gh pr merge 5) (expected deny,yes, got allow,no)
+FAIL  0060 AC-1 (default): bash -c 'cd $T/r0-clone && gh pr merge 5' (expected ask,yes, got allow,no)
+FAIL  0060 AC-1 (auto): bash -c 'cd $T/r0-clone && gh pr merge 5' (expected deny,yes, got allow,no)
+FAIL  0060 AC-1 (default): gh pr merge 5; cd $T/r0-clone && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-1 (auto): gh pr merge 5; cd $T/r0-clone && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-1 session folder in another repository (default): gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-1 session folder in another repository (auto): gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): cd "$D" && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): cd "$D" && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): cd $(cat f) && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): cd $(cat f) && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): cd && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): cd && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): cd - && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): cd - && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): cd a b && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): cd a b && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): cd sub60 && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): cd sub60 && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): popd; gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): popd; gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): cd $T/s60/missing && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): cd $T/s60/missing && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): GIT_DIR=$T/r0-clone/.git gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): GIT_DIR=$T/r0-clone/.git gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): GIT_COMMON_DIR=$T/r0-clone/.git gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): GIT_COMMON_DIR=$T/r0-clone/.git gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): export GIT_DIR=$T/r0-clone/.git; gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): export GIT_DIR=$T/r0-clone/.git; gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): env -C $T/r0-clone gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): env -C $T/r0-clone gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): env -C$T/r0-clone gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): env -C$T/r0-clone gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): env -iC $T/r0-clone gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): env -iC $T/r0-clone gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): env --chdir=$T/r0-clone gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): env --chdir=$T/r0-clone gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): sudo -D $T/r0-clone gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): sudo -D $T/r0-clone gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): env -C $T/r0-clone bash -c 'gh pr merge 5' (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): env -C $T/r0-clone bash -c 'gh pr merge 5' (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 (default): GIT_DIR=$T/r0-clone/.git sh -c 'gh pr merge 5' (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 (auto): GIT_DIR=$T/r0-clone/.git sh -c 'gh pr merge 5' (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 git fails at rev-parse (default): cd $T/r0-wt && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 git fails at rev-parse (auto): cd $T/r0-wt && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-2 git hangs at rev-parse (default): cd $T/r0-wt && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-2 git hangs at rev-parse (auto): cd $T/r0-wt && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): cd $T/r0-wt && gh pr merge --merge (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): cd $T/r0-wt && gh pr merge --merge (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): git switch feat/y && gh pr merge --merge (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): git switch feat/y && gh pr merge --merge (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): git co feat/x && gh pr merge --merge (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): git co feat/x && gh pr merge --merge (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): gh pr checkout 7 && gh pr merge --merge (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): gh pr checkout 7 && gh pr merge --merge (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): gh pr co 7 && gh pr merge --merge (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): gh pr co 7 && gh pr merge --merge (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): bash -c 'git switch feat/x' && gh pr merge --merge (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): bash -c 'git switch feat/x' && gh pr merge --merge (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): git status && gh pr merge "" --merge (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): git status && gh pr merge "" --merge (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): gh pr --squash 7 merge (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): gh pr --squash 7 merge (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): gh pr edit 5 -B main && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): gh pr edit 5 -B main && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): gh pr edit 5 --base=main && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): gh pr edit 5 --base=main && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): gh repo set-default o/r && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): gh repo set-default o/r && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): git remote add github https://github.com/o/r.git && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): git remote add github https://github.com/o/r.git && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-3 (default): bash -c 'gh repo set-default o/r' && gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-3 (auto): bash -c 'gh repo set-default o/r' && gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-4 subfolder of a repository with workflows (default) (expected deny,yes, got allow,no)
+FAIL  0060 AC-4 subfolder of a repository with workflows (auto) (expected deny,yes, got allow,no)
+FAIL  0060 AC-4 git hangs at --show-toplevel (default): gh pr merge 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-4 git hangs at --show-toplevel (auto): gh pr merge 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-6 base main, another clone (default) (expected ask,yes, got ask,no)
+FAIL  0060 AC-6 base main, another clone (auto) (expected deny,yes, got ask,no)
+FAIL  0060 AC-7 (default): gh alias set mg 'pr merge' (expected ask,yes, got allow,no)
+FAIL  0060 AC-7 (auto): gh alias set mg 'pr merge' (expected deny,yes, got allow,no)
+FAIL  0060 AC-7 (default): gh alias set --clobber mg 'pr merge' (expected ask,yes, got allow,no)
+FAIL  0060 AC-7 (auto): gh alias set --clobber mg 'pr merge' (expected deny,yes, got allow,no)
+FAIL  0060 AC-7 (default): gh alias import f.yml (expected ask,yes, got allow,no)
+FAIL  0060 AC-7 (auto): gh alias import f.yml (expected deny,yes, got allow,no)
+FAIL  0060 AC-7 (default): bash -c "gh alias set mg 'pr merge'" (expected ask,yes, got allow,no)
+FAIL  0060 AC-7 (auto): bash -c "gh alias set mg 'pr merge'" (expected deny,yes, got allow,no)
+FAIL  0060 AC-7 (default): gh repo sync (expected ask,yes, got allow,no)
+FAIL  0060 AC-7 (auto): gh repo sync (expected deny,yes, got allow,no)
+FAIL  0060 AC-7 (default): gh repo sync o/r --force (expected ask,yes, got allow,no)
+FAIL  0060 AC-7 (auto): gh repo sync o/r --force (expected deny,yes, got allow,no)
+FAIL  0060 AC-7 (default): gh pr update-branch 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-7 (auto): gh pr update-branch 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-8 (default): gh mg 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-8 (auto): gh mg 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-8 (default): gh pr mg 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-8 (auto): gh pr mg 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-8 (default): gh "$X" 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-8 (auto): gh "$X" 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-8 (default): gh mg --help (expected ask,yes, got allow,no)
+FAIL  0060 AC-8 (auto): gh mg --help (expected deny,yes, got allow,no)
+FAIL  0060 AC-8 (default): gh co 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-8 (auto): gh co 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-8 (default): gh help (expected ask,yes, got allow,no)
+FAIL  0060 AC-8 (auto): gh help (expected deny,yes, got allow,no)
+FAIL  0060 AC-8 (default): gh extension exec mg 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-8 (auto): gh extension exec mg 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-8 (default): time gh mg 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-8 (auto): time gh mg 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-8 (default): cd $T/r0-wt && gh mg 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-8 (auto): cd $T/r0-wt && gh mg 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-8 (default): bash -c 'gh mg 5' (expected ask,yes, got allow,no)
+FAIL  0060 AC-8 (auto): bash -c 'gh mg 5' (expected deny,yes, got allow,no)
+FAIL  0060 AC-10 gh -X DELETE api (auto) (expected deny, got ask)
+FAIL  0060 AC-15 (default): gh -R o/r mg 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-15 (auto): gh -R o/r mg 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-15 (default): gh --repo=o/r mg 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-15 (auto): gh --repo=o/r mg 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-15 (default): gh --help mg (expected ask,yes, got allow,no)
+FAIL  0060 AC-15 (auto): gh --help mg (expected deny,yes, got allow,no)
+FAIL  0060 AC-15 (default): gh --version mg (expected ask,yes, got allow,no)
+FAIL  0060 AC-15 (auto): gh --version mg (expected deny,yes, got allow,no)
+FAIL  0060 AC-15 (default): gh pr --help mg 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-15 (auto): gh pr --help mg 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-15 (default): gh pr --version view mg 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-15 (auto): gh pr --version view mg 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-15 (default): gh pr -t view mg 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-15 (auto): gh pr -t view mg 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-15 (default): gh --foo mg pr view 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-15 (auto): gh --foo mg pr view 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-15 (default): gh -h pr view 5 (expected ask,yes, got allow,no)
+FAIL  0060 AC-15 (auto): gh -h pr view 5 (expected deny,yes, got allow,no)
+FAIL  0060 AC-15 (default): gh --x=1 pr merge (expected ask,yes, got allow,no)
+FAIL  0060 AC-15 (auto): gh --x=1 pr merge (expected deny,yes, got allow,no)
+FAIL  0060 AC-11 break: every folder counted as the project repository (expected allow,1, got allow,0)
+FAIL  0060 AC-11 break: repository root not searched for workflows (expected allow,1, got allow,0)
+FAIL  0060 AC-11 break: target changed never set (expected allow,1, got allow,0)
+FAIL  0060 AC-11 break: every gh name counted as known (expected allow,1, got allow,0)
+FAIL  0060 AC-11 break: closed asks in every mode (expected ask,1, got allow,0)
+```

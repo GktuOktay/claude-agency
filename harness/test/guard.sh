@@ -3126,8 +3126,8 @@ for c in "cd $CL && gh pr merge 5" "cd $WT && gh pr merge 5" 'gh pr -t update-br
 for c in 'gh pr merge 5' "cd $WT && gh pr merge 5"; do
   for md in default auto; do t "0060 AC-6 base main ($md): $c" ask,yes "$(gb "$R0" "$R0" "$c" $md $M60),$(has "main'e giden PR birleştirme.")"; done
 done
-t "0060 AC-6 base main, another clone (default)" ask,yes  "$(gb "$R0" "$R0" "cd $CL && gh pr merge 5" default $M60),$(has "$F60")"
-t "0060 AC-6 base main, another clone (auto)"    deny,yes "$(gb "$R0" "$R0" "cd $CL && gh pr merge 5" auto $M60),$(errhas "$F60")"
+  t "0060 AC-6 base main, another clone (default)" ask,yes  "$(gb "$R0" "$R0" "cd $CL && gh pr merge 5" default $M60),$(has "$F60")"
+  t "0060 AC-6 base main, another clone (auto)"    deny,yes "$(gb "$R0" "$R0" "cd $CL && gh pr merge 5" auto $M60),$(errhas "$F60")"
 
 for c in "gh alias set mg 'pr merge'" "gh alias set --clobber mg 'pr merge'" 'gh alias import f.yml' "bash -c \"gh alias set mg 'pr merge'\""; do
   a60 "0060 AC-7" "$R0" 'gh takma adı (alias) tanımlama' "$c"
@@ -3155,10 +3155,10 @@ for c in 'gh' 'gh --version & echo x' "gh --version # it's x" 'gh pr checks 5 --
 done
 
 # the row of spec 0032 that now also meets the unknown-name rule
-t "0060 AC-10 gh -X DELETE api (default)" ask  "$(gb - "$R0" 'gh -X DELETE api repos/o/r/issues/1' default)"
-t "0060 AC-10 gh -X DELETE api (auto)"    deny "$(gb - "$R0" 'gh -X DELETE api repos/o/r/issues/1' auto)"
+  t "0060 AC-10 gh -X DELETE api (default)" ask  "$(gb - "$R0" 'gh -X DELETE api repos/o/r/issues/1' default)"
+  t "0060 AC-10 gh -X DELETE api (auto)"    deny "$(gb - "$R0" 'gh -X DELETE api repos/o/r/issues/1' auto)"
 
-t "0060 AC-12 guard.js names no gh configuration" 0 "$(grep -c -e 'GH_CONFIG_DIR' -e '\.config/gh' "$H/guard.js")"
+  t "0060 AC-12 guard.js names no gh configuration" 0 "$(grep -c -e 'GH_CONFIG_DIR' -e '\.config/gh' "$H/guard.js")"
 mkdir -p "$S60/log"; printf '#!/bin/sh\necho "$*" >> "%s"\n' "$S60/gh.log" > "$S60/log/gh"; chmod +x "$S60/log/gh"; : > "$S60/gh.log"
 ( GPATH="$S60/log:$GPATH"; gb "$R0" "$R0" 'gh mg 5' default >/dev/null; gb "$R0" "$R0" "gh alias set mg 'pr merge'" default >/dev/null )
   t "0060 AC-12 the guard runs no gh for an unknown name or an alias" 0 "$(wc -l < "$S60/gh.log" | tr -d ' ')"
