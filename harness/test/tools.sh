@@ -268,5 +268,71 @@ gd g7; echo '{"nodes":[],"links":[]}' > "$G"; echo keep > "$T/g7/target"; ln -s 
 t "AC-9 the target of a symlinked hot-digest.md is unchanged" "keep written" "$(cat "$T/g7/target") $([ -f "$H" ] && [ ! -L "$H" ] && echo written)"
 t "AC-8 the fixture's absolute path is in no output of either script" "1 0" "$(grep -q '^# Hot digest' "$OUT" && grep -q '^ALL:' "$OUT" && echo 1) $(grep -c -F "$T" "$OUT")"
 
+# --- publish.sh (spec 0064): throwaway repositories only
+PUB="$HERE/bin/publish.sh"; R="$T/pb/r"; mkdir -p "$R/harness/bin" "$R/specs" "$R/plans" "$R/approvals" "$R/docs/kanit" "$R/docs/new"
+pg() { git -C "$R" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false "$@"; }
+prun() { (cd "$R" && sh "$PUB" "$@" 2>"$T/pb/err"); }
+commits() { git -C "$R" cat-file --batch-all-objects --batch-check | grep -c ' commit '; }
+ref() { pg update-ref "refs/remotes/$1/main" "$2"; }
+kept() { pg ls-tree -r "$1" -- README.md harness docs/KARARLAR.md docs/kanit/0016-ekler.md; }
+git init -q "$R"; cp "$PUB" "$R/harness/bin/publish.sh" 2>/dev/null
+for f in README.md harness/run.sh specs/s.md plans/p.md approvals/a docs/KARARLAR.md docs/kanit/0016-ekler.md docs/kanit/note.md; do echo "$f" > "$R/$f"; done
+chmod +x "$R/harness/run.sh"; pg add -A; pg commit -qm base; base=$(pg rev-parse HEAD)
+echo two >> "$R/README.md"; echo x > "$R/docs/new/x.md"; pg add -A; pg commit -qm source; src=$(pg rev-parse HEAD)
+ref origin "$src"; ref public "$base"
+state() { pg rev-parse HEAD; pg symbolic-ref HEAD; pg ls-files -s; pg status --porcelain; pg for-each-ref; }
+state > "$T/pb/before"; out=$(prun "$src"); r=$?; state > "$T/pb/after"
+t "0064 AC-3 prints one commit id" "0 1 commit" "$r $(printf '%s\n' "$out" | grep -cxE '[0-9a-f]{40}') $(pg cat-file -t "$out")"
+t "0064 AC-3 the only parent is the public main" "$base" "$(pg log -1 --format=%P "$out")"
+who='Göktuğ OKTAY <58704528+GktuOktay@users.noreply.github.com>'
+t "0064 AC-3 author and committer are the fixed no-reply identity" "$who|$who" "$(pg log -1 '--format=%an <%ae>|%cn <%ce>' "$out")"
+t "0064 AC-3 excluded paths and a new docs folder are absent" "README.md docs/KARARLAR.md docs/kanit/0016-ekler.md harness/bin/publish.sh harness/run.sh " "$(pg ls-tree -r --name-only "$out" | tr '\n' ' ')"
+t "0064 AC-3 kept files have the content and mode of the source" "$(kept "$src")" "$(pg ls-tree -r "$out")"
+t "0064 AC-3 a second run gives the same tree" "$(pg rev-parse "$out^{tree}")" "$(pg rev-parse "$(prun "$src")^{tree}")"
+t "0064 AC-3 index, working tree, branches and HEAD are unchanged" 0 "$(rc cmp "$T/pb/before" "$T/pb/after")"
+# the public repository merges it; the next source also changes the path list, so the rebuild must read the old one
+merged=$(pg commit-tree "$out^{tree}" -p "$base" -p "$out" -m "Publish $src"); ref public "$merged"
+printf '#publish extra\n' >> "$R/harness/bin/publish.sh"; echo e > "$R/extra"; pg add -A; pg commit -qm next; next=$(pg rev-parse HEAD); ref origin "$next"
+out2=$(prun "$next"); r=$?
+t "0064 AC-3 works on top of an earlier publication" "0 $merged e" "$r $(pg log -1 --format=%P "$out2") $(pg show "$out2:extra")"
+
+no() { # no <name> <args...>: non-zero, no output, no new commit, one line on standard error
+  n=$1; shift; c=$(commits); o=$(prun "$@"); r=$?; [ $r -eq 0 ] || r=1
+  t "0064 AC-4 $n" "1 0 0 1 1" "$r ${#o} $(($(commits) - c)) $(grep -c '' "$T/pb/err") $(grep -c '^publish: ' "$T/pb/err")"; }
+no "no argument"
+no "an extra argument" "$next" "$next"
+no "a short id" "$(printf %.12s "$next")"
+no "a non-hex id" zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz
+no "an unknown id" deadbeefdeadbeefdeadbeefdeadbeefdeadbeef
+no "a source outside origin/main" "$(pg commit-tree "$next^{tree}" -p "$next" -m side)"
+no "a source that exists only in the public history" "$merged"
+pg update-ref -d refs/remotes/public/main; no "refs/remotes/public/main missing" "$next"
+ref public "$next"; no "a public main equal to the source" "$next"
+ref public "$(pg commit-tree "$merged^{tree}" -p "$merged" -m fix)"; no "a direct change on the public main" "$next"
+ref public "$(pg commit-tree "$base^{tree}" -p "$merged" -m "Publish $src")"; no "a direct change under a Publish subject" "$next"
+ref public "$merged"
+entry() { # entry <mode> <object> <path>: origin/main becomes next plus this entry
+  e=$(export GIT_INDEX_FILE="$T/pb/idx"; pg read-tree "$next" && pg update-index --add --cacheinfo "$1,$2,$3" && pg commit-tree "$(pg write-tree)" -p "$next" -m bad)
+  ref origin "$e"; }
+blob=$(pg rev-parse "$next:extra")
+entry 100644 "$blob" newfile; no "an unknown root file" "$e"
+t "0064 AC-4 the unknown root file is named" 1 "$(grep -c 'newfile' "$T/pb/err")"
+entry 100644 "$blob" newdir/f; no "an unknown root folder" "$e"
+t "0064 AC-4 the unknown root folder is named" 1 "$(grep -c 'newdir' "$T/pb/err")"
+entry 120000 "$blob" harness/link; no "a published entry of mode 120000" "$e"
+entry 160000 "$next" harness/sub; no "a published entry of mode 160000" "$e"
+t "0064 AC-4 no push, fetch, gh, curl or wget outside comments" "1 0" "$([ -f "$PUB" ] && echo 1) $(grep -v '^[[:space:]]*#' "$PUB" 2>/dev/null | grep -cwE 'push|fetch|gh|curl|wget')"
+
+# the published tree of the repository under test
+P="$T/pb/head"; head=$(git -C "$HERE/.." rev-parse HEAD)
+git clone -q --shared --no-checkout "$HERE/.." "$P"; git -C "$P" update-ref refs/remotes/origin/main "$head"; git -C "$P" update-ref refs/remotes/public/main "$head^"
+built=$(cd "$P" && sh "$PUB" "$head"); r=$?
+t "0064 AC-3 the current HEAD builds" 0 "$r"
+t "0064 AC-3 root entries of the published HEAD" ".agency .claude .github .gitignore CLAUDE.md LICENSE README.md STATE.md docs evals harness profiles site templates " "$(git -C "$P" ls-tree --name-only "$built" | LC_ALL=C sort | tr '\n' ' ')"
+t "0064 AC-3 docs files of the published HEAD" "docs/ACIK-ISLER.md docs/GEREKSINIM-ANALIZI.md docs/KARARLAR.md docs/architecture/STACK.md docs/desk/README.md docs/kanit/0016-ekler.md " "$(git -C "$P" ls-tree -r --name-only "$built" docs | LC_ALL=C sort | tr '\n' ' ')"
+git -C "$P" checkout -q "${built:-$head}"; has=$([ -n "$built" ] && echo 1)
+t "0064 AC-3 lint passes in the published tree" "1 0" "$has $(cd "$P" && rc node harness/bin/lint.js)"
+t "0064 AC-3 site-data check passes in the published tree" "1 0" "$has $(cd "$P" && rc node harness/bin/site-data.js --check)"
+
 echo; if [ "$fail" -eq 0 ]; then echo "TOOLS TESTS GREEN: $pass passed, 0 failed"; else echo "TOOLS TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]
