@@ -19,7 +19,7 @@ Kırmızıda `ok` olan 0060 satırları bugünkü davranışı koruyanlardır (g
 | `refuse` | 34 | 35 |
 | `closed(` | 0 | 7 (ilk tur: 6) |
 
-`git diff --numstat <base> 0ad05b1 -- harness`: `README.md` 2/1, `guard.js` 122/24 (ilk tur: 94/17), `test/guard.sh` 167/5 (ilk tur: 132/5).
+`git diff --numstat <base> 0ad05b1 -- harness`: `README.md` 2/1, `guard.js` 122/24 (ilk tur: 94/17), `test/guard.sh` 167/5 (ilk tur: 132/5). Performans düzeltmesinden sonra, head `65366e3`'te `guard.js` 125/24'tür; öbür iki dosya aynıdır.
 
 ## Rulings
 - Ruling: `gh repo sync` `depo yönetimi.` sorusunu aynı satırda `closed` ile sorar, öbür `repo` sözcükleri eskisi gibi — satır sayımı (AC-10) ve 7.3 tablosu birlikte sağlanır — yanlışsa tek satır düzeltmesi.
@@ -116,7 +116,11 @@ harness/bin/check --fast
 
 Sonuç (çalışma ağacı = ddc0d92'nin `guard.js`'i): `GUARD TESTS GREEN: 5977 passed, 0 failed`, `FAIL`/`SKIP` satırı yok. `CHECK GREEN (fast)`; `FAIL` yok, tek `SKIP`: `SKIP  AC-3 name not valid UTF-8: this file system refuses such names`.
 
-Açık (bu turda dokunulmadı): `gh` sözcüğünde `command -v` sınaması çok sayıda `command` sözcüğüyle karesel kalıyor (`command ` x 8100 + `gh`: 427 ms, 9bfa05e 410 ms; sınır 2 s).
+Açık (bu turda dokunulmadı): `gh` sözcüğünde `command -v` sınaması çok sayıda `command` sözcüğüyle yavaş kalıyor. Tek `gh` ile (`command ` tekrarı, sonra `gh`) büyüme kareseldir; küp hızı yalnız `command gh ` tekrarındadır (QA-09). `command ` x 8100 + `gh` için base 75 ms, bu head 432 ms (mühendisin ölçümü 427 ms, 9bfa05e 410 ms; sınır 2 s).
+
+Yavaşlamayı "Düzeltme turu 1" (`0ad05b1`; kapıların 2. turunda incelenen head) getirdi (`commented`). AppSec 2. turda süre artışını gördü ve INFO saydı (SEC-10); CI sınırıyla karşılaştırılmadı. PR 174 koşusunda aynı satır yaklaşık 1,9 s ile 2 s sınırının hemen altında geçti, sonra dev'de iki kez kırmızı oldu. Kalan `command ... gh` yavaşlığı tek `gh` ile kareseldir (`command ` x 8100 + `gh`: base 75 ms, bu head 432 ms); tekrarlanan `command gh ` ile küp hızındadır (QA-09). Çok sayıda `GIT_*=` sözcüğü de base'den yavaştır (SEC-10).
+
+AppSec 2026-12-27'de QA-09'u LOW derecelendirdi: varsayılan 600 s hook sınırına bu head'de yaklaşık 65 KB, base'de yaklaşık 550-900 KB ile varılır (tahmin, koşulmadı). Base değeri belirsizdir: kayıtlardaki base süreleri çelişiyor, neden bulunmadı (QO-07); teslim bu yolu yaklaşık 3 ile 14 kat arasında kısaltıyor olabilir. Bu head'deki 65 KB tahmini bundan etkilenmez. QA-09 henüz kabul edilmedi; karar `main` onayında CEO'nundur.
 
 ## Kırmızı `FAIL` satırları (geçici klasör `$T` olarak kısaltıldı)
 

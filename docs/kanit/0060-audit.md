@@ -1,14 +1,16 @@
-# 0060 bağımsız denetim raporu, tur 1
+# 0060 bağımsız denetim raporu, tur 1 ve tur 2
 
 ```
 Spec: 0060
 Gate: internal-auditor
-Round: 1
-Head: 0ad05b10a5b0c9c088ab7b0a6d1486238a6dd43a
+Round: 2
+Head: 65366e3b10527777d0f16abd7bddb99bb57fb2e9
 Verdict: pass
-Open findings: 11 (7 LOW, 4 INFO; 9'u kapılardan, 2'si bu denetimden)
-Result: ESCALATE TO CEO
+Open findings: 11 (8 LOW, 3 INFO; 10'u kapılardan, 1'i bu denetimden)
+Result: ESCALATE TO CEO (yalnız `main` onayı için), CHECK_PENDING: 65366e3b10527777d0f16abd7bddb99bb57fb2e9
 ```
+
+## Tur 1 (head 0ad05b1)
 
 **Sonuç**
 - CRITICAL, HIGH ya da MEDIUM bulgu yok.
@@ -158,3 +160,112 @@ Seçenek: kabul etmezsen SEC-08 düzeltmesi için ayrı bir karar gerekir.
 - QA-02 kalanını ve QA-07 bozmalarını kendim koşmadım.
 - SEC-11'in `A+=1 cd O` biçimini koşmadım.
 - Gerçek `gh` çalıştırılmadı.
+
+## Tur 2 (2026-12-27): performans düzeltmesi
+
+Kapsam: `0ad05b1..65366e3` farkı. Spec yeniden okunmadı.
+
+**Sonuç**
+- CRITICAL, HIGH ya da MEDIUM bulgu yok. Karar değiştiren bir girdi bulunmadı.
+- AUD-1 ve AUD-2 kapandı. Yeni bulgu: AUD-3 (LOW, yalnız kayıt).
+- CI bu head'de yeşil olunca `dev` ve `test` için engel yok. `main` kararı QA-09 ile birlikte CEO'nundur.
+- `CHECK_PENDING: 65366e3b10527777d0f16abd7bddb99bb57fb2e9`
+
+### 1. Tur 1 bulguları
+
+| Bulgu | Durum | Dayanak |
+|---|---|---|
+| AUD-1 | KAPANDI | Beş yazıcı betik saatiyle ve hedefiyle kayıtta. `check --fast` sonuçlarını iki mühendis kaydında kontrol ettim: ilk uygulama `CHECK GREEN (fast)` (5919 test), düzeltme turu `CHECK FAILED` (tek `FAIL`, "silent-path overhead") |
+| AUD-2 | KAPANDI | `closed(` 7, `guard.js` 122/24, `guard.sh` 167/5; ilk tur değerleri parantezde |
+
+Betiklerin çalıştırılma kaydını kendim görmedim; kayıt, ajan komut kayıtlarına dayandığını yazıyor.
+
+### 2. Teslim kaydı yavaşlamayı doğru anlatıyor mu?
+
+Sayılar ve teknik neden tutarlı, ama anlatım eksik (AUD-3).
+
+| Olgu | Kayıtta | Dayanak |
+|---|---|---|
+| Yavaşlamayı 2. tur getirdi | Açıkça yazmıyor; tablodan çıkarılabiliyor (160 -> 584 ms) | `commented`, 1. turdan sonra eklendi |
+| Kapı süre artışını gördü, INFO verdi | Yok | AppSec tur 2, SEC-10: 20.000 sözcük 0,15 s -> 0,75 s. Önerdiği düzeltme bu turda yapılanın aynısı |
+| PR koşusu sınıra yakın geçti | Yok | PR 174 kaydında satır, bir öncekinden 1,91 s sonra yazılmış; sınır 2 s |
+| Kalan yavaşlık | "Karesel" diyor, yalnız 9bfa05e ile kıyaslıyor | QA: küp hızında; base 75 ms, bu head 432 ms |
+
+Süreç dersi: süre artışı INFO sayılınca, aynı süreyi sınayan CI satırıyla karşılaştırılmadı. Süre bulgusu, 64 KB satırlarının sınırına göre derecelendirilmeli.
+
+### 3. Kapsam
+
+- `harness/` altında yalnız `guard.js` değişti (+7/-4) ve `Unlocks:` listesindedir. Öbür altı dosya `docs/kanit/0060-*`.
+- `harness/test/`, spec, plan ve `.github/workflows/` bu farkta yok. Süre sınırı ve testler değişmedi.
+- `ddc0d92` ile bu head'in `guard.js` dosyası aynıdır (`4066ceb`); son commit yalnız belgedir.
+- Yalnız `Edit` kullanıldığı mühendisin beyanıdır; farktan kanıtlanamaz.
+- Üçüncü tur normalde yalnız HIGH+ içindir. Bu tur, görevde aktarılan CEO onayına dayanıyor.
+
+### 4. "Hiçbir karar değişmiyor"
+
+QA ve AppSec aynı sonuca vardı. Kanıtı yeterli buluyorum.
+
+- **Kendi okumam:** eski koşul "i'den önce `#` işareti yok", yeni koşul "i, ilk işaretin yerinden büyük değil". İkisi aynıdır. `full` bir `const`, bu yüzden satır devamı sınaması bir kez yapılabilir. `follow` erken döndüğünde eski kod da `null` yazıyordu.
+- **Kendi koşum:** AppSec'in düzeneğiyle beş girdi, iki kip. Dosyaların blob'unu doğruladım (`de5d025`, `4066ceb`).
+
+| Girdi | base | 0ad05b1 | bu head |
+|---|---|---|---|
+| `#`, `cd` ve satır devamı, düz komut | allow/allow | ask/deny | ask/deny |
+| Aynısı, satır devamı yalnız iç metinde | deny/deny | deny/deny | deny/deny |
+| İç metin, `a#b` (yorum değil) | allow/allow | ask/deny | ask/deny |
+| İç metin, gerçek yorum | allow/allow | allow/allow | allow/allow |
+| İç metin, satır devamı ve `gh mg 5` | deny/deny | deny/deny | deny/deny |
+
+- **Kapıların kanıtı:** QA 24.782 koşu, AppSec 23.196 girdi, fark 0. İki küme kısmen örtüşüyor.
+- AppSec'in karşılaştırmasında pozitif kontrol yok. QA'nınkinde var: dört bozuk kopyanın dördü de yakalandı.
+
+### 5. QA-09 doğru derecelendirildi mi?
+
+**Evet, LOW.** Girdi binlerce anlamsız `command gh` tekrarı ister ve kazayla oluşmaz. Base'de de 30 saniyeyi aşan girdiler var. Kusur tur 1 kodundan beri var, bu tur getirmedi.
+
+CEO'nun bilmesi gereken bir sınır var:
+- Ölçülen büyüme (15,4 KB 8,4 s; 30,8 KB 63,7 s) sürerse yaklaşık 65 KB'de 600 saniyeye varılır. Bu benim hesabımdır, denenmedi; yavaş makinede daha kısa komut yeter.
+- 0045 kaydındaki IA-4, varsayılan hook süresini 600 s sayıyor ve süresi dolan hook'un komutu durdurmadığını yazıyor. Kayıt bunu "doğrulanmadı" diye işaretliyor.
+- AppSec'in "600 s'ye ancak yüzlerce KB ile varılır" tahmini bu girdi için geçerli değil. AppSec raporu QA-09'u değerlendirmiyor.
+
+### 6. Açık bulgular
+
+| Önem | Bulgular |
+|---|---|
+| LOW (8) | SEC-04, SEC-08, SEC-11 (= QA-08), QA-02 kalanı, QA-06 (= SEC-09), QA-07: CEO 2026-12-27'de kabul etti (görevden). QA-09: CEO kararı bekliyor. AUD-3: kayıt düzeltmesi |
+| INFO (3) | SEC-10 (küçüldü), QA-04, QA-05 |
+
+| Id | Severity | file:line | Finding | Karar ve gerekçe | Action |
+|---|---|---|---|---|---|
+| AUD-3 | LOW | `docs/kanit/0060-teslim.md:89-119` | Yavaşlamanın kaynağı, INFO sayıldığı ve PR koşusunun sınıra yakınlığı yok; kalan büyüme "karesel" yazılmış | Gerçek: CEO `main` kararını bu kayda bakarak verir | Aşağıdaki metin eklensin; kod değişmez |
+
+Önerilen metin:
+
+> Yavaşlamayı 2. düzeltme turu getirdi (`commented`). AppSec 2. turda süre artışını gördü ve INFO saydı (SEC-10); CI sınırıyla karşılaştırılmadı. PR 174 koşusunda aynı satır yaklaşık 1,9 s ile 2 s sınırının hemen altında geçti, sonra dev'de iki kez kırmızı oldu. Kalan `command ... gh` yavaşlığı karesel değil, küp hızındadır (QA-09): base 75 ms, bu head 432 ms. Çok sayıda `GIT_*=` sözcüğü de base'den yavaştır (SEC-10).
+
+### 7. Öneri
+
+`dev` ve `test`: CI bu head'de yeşil olunca birleştir. `main` onayından önce:
+1. CEO, QA-09'u kabul etsin ya da düzeltme istesin. Önerim: kabul; `looksUp` düzeltmesi ve bir süre satırı, SEC-08 ile birlikte `harness/guard.js`'i açan sonraki spec'e girsin.
+2. AppSec, QA-09 için 600 s hesabını görerek tek satır derece versin. HIGH+ derse dur.
+3. AUD-3 metni kayda eklensin.
+4. CEO özetinde SEC-08 için "REQ-7 kısmen karşılanmadı" yazsın.
+
+### Karne
+
+| Ölçü | Değer |
+|---|---|
+| Düzeltme turu | 2 (biri CEO onaylı ek tur) |
+| Bu turun yeni denetim bulgusu | 1 gerçek, 0 gürültü |
+| Base'e göre karar gerilemesi | 1 (SEC-08, değişmedi) |
+| Kapılardan kaçan kusur | 1: süre gerilemesi, dev CI'da yakalandı; `main`e ulaşmadı |
+| Token | Ölçülmedi |
+
+### Not run / not proven
+
+- `CHECK_PENDING: 65366e3b10527777d0f16abd7bddb99bb57fb2e9`; yeni kodun CI'daki süresi bilinmiyor.
+- `guard.sh`, lint ve `check --fast` yeniden koşulmadı. Kayıtları okudum: 5977 geçti, 0 kaldı; `CHECK GREEN (fast)`; tek `SKIP`: `AC-3 name not valid UTF-8: this file system refuses such names`.
+- QA-09 süreleri yeniden ölçülmedi; 600 s hesabı ve hook süresi dolunca ne olduğu denenmedi.
+- Kapıların büyük karşılaştırmaları yeniden koşulmadı.
+- CEO onaylarını görev metninden aldım.
+- QA-09'un fold kaydını kontrol etmedim; bu iş quality-office'te.
