@@ -3179,6 +3179,41 @@ a60 "0060 AC-15" "$R0" "$U60 (\"--x=1\")" 'gh --x=1 pr merge'
 for c in 'gh --help' 'gh --version' 'gh pr --help' 'gh pr -t x view 5'; do p60 "0060 AC-15" "$R0" "$c"; done
 for md in default auto; do t "0060 AC-15 ($md): gh -R o/r pr view 5" allow "$(gb "$R0" "$R0" 'gh -R o/r pr view 5' $md $E60)"; done
 
+# fix round 1 (SEC-01, SEC-06): a repeated `cd` does not use up the script cap; past the cap of re-reads the call is held
+c=''; for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32; do c="${c}cd $R0/sub60; dash -c 'make'; "; done
+for md in default auto; do t "0060 AC-6 red check after 32 repeated reads ($md)" deny "$(gb "$R0" "$R0" "${c}dash -c 'gh pr merge 5'" $md $R60)"; done
+c=''; for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36; do c="${c}cd /x60/$n; dash -c 'make'; "; done
+for md in default:ask auto:deny; do t "0060 AC-6 re-read cap (${md%:*})" "${md#*:}" "$(gb "$R0" "$R0" "$c" ${md%:*} $E60)"; done
+# SEC-02
+for c in "declare -x GIT_DIR=$CL/.git;" "typeset -x GIT_DIR=$CL/.git;" "declare -x GIT_COMMON_DIR=$CL/.git;" "readonly GIT_DIR=$CL/.git; export GIT_DIR;" \
+  "GIT_DIR+=$CL/.git;" "export GIT_DIR+=$CL/.git;"; do
+  a60 "0060 AC-2" "$R0" "$F60" "$c gh pr merge 5"
+done
+# SEC-03: the body of a shell behind a wrapper with options is read; the body of another command stays data
+H60=$(printf 'env -C %s bash <<E\ngh pr merge 5\nE' "$CL")
+for c in "$H60" "env -C $CL bash <<< 'gh pr merge 5'"; do a60 "0060 AC-2" "$R0" "$F60" "$c"; q60 "0060 AC-6 red check" deny "$R0" "$c" "$R60"; done
+p60 "0060 AC-5" "$R0" "$(printf 'env -C %s cat <<E\ngh pr merge 5\nE' "$CL")"
+# SEC-01 with SEC-03: the bodies only SEC-03 reads do not use up the script cap; past their own cap the call is held
+c=''; for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33; do c="$c$(printf 'env -C %s bash <<E\nmake x%s\nE' "$CL" "$n")
+"; done
+for md in default auto; do t "0060 AC-6 red check after 33 wrapped bodies ($md)" deny "$(gb "$R0" "$R0" "${c}dash -c 'gh pr merge 5'" $md $R60)"; done
+for md in default:ask auto:deny; do t "0060 AC-6 wrapped body cap (${md%:*})" "${md#*:}" "$(gb "$R0" "$R0" "$c" ${md%:*} $E60)"; done
+# SEC-05: `cd <symlink>/..` is judged where the shell goes and where `git` finds it
+mkdir -p "$WT/sub60w" "$CL/sub60p"; ln -s "$WT/sub60w" "$CL/linkw60"; ln -s "$CL/sub60p" "$R0/link60p"
+a60 "0060 AC-1" "$R0" "$F60" "cd $CL/linkw60/.. && gh pr merge 5"
+a60 "0060 AC-1" "$R0" "$F60" "set -P; cd $R0/link60p/.. && gh pr merge 5"
+# SEC-07: the reason carries no raw control or direction character; letters stay
+c=$(printf 'gh m\304\237\302\233\342\200\256\342\200\250g 5')
+  t "0060 AC-8 reason escapes direction characters" deny,yes "$(gb "$R0" "$R0" "$c" auto $E60),$(errhas "$(printf 'm\304\237')\\u009b\\u202e\\u2028g")"
+# QA-02: words behind `#` are no command for the name test and the folder list; a merge there is judged as before
+for c in 'gh pr view 5 # gh cli is slow' "$(printf '# cd /tmp\ngh pr merge 5 --merge')" "$(printf '# the gh version\ngh --version')"; do p60 "0060 AC-9" "$R0" "$c"; done
+a60 "0060 AC-2" "$R0" "$F60" "cd $CL && true # gh pr merge 5"
+a60 "0060 AC-1" "$R0" "$F60" "$(printf '# note\ncd %s && gh pr merge 5' "$CL")"
+a60 "0060 AC-1" "$R0" "$F60" "$(printf '# note \\\ncd %s && gh pr merge 5' "$CL")"
+a60 "0060 AC-8" "$R0" "$U60 (\"mg\")" "$(printf '# note\ngh mg 5')"
+# QA-03
+for c in 'git remote rename x github; gh pr merge 5' "chdir $CL && gh pr merge 5" 'git switch feat/y & gh pr merge --merge'; do a60 "0060 AC-3" "$R0" "$F60" "$c"; done
+
 # break cases (AC-11): one text of guard.js is replaced in a copy of the harness; the row must then give the wrong answer
 b60() { # b60 <name> <wrong> <from> <to> <project> <cwd> <command> <mode> <env>
   b="$S60/break-$(printf '%s' "$1" | tr ' ' '-')"; mkdir -p "$b"; cp "$H"/*.js "$b/"; cp -R "$H/keys" "$b/"
