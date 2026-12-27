@@ -1729,7 +1729,6 @@ A@@"git" push origin main
 A@@git push origin $'main'
 A@@git push origin feat/x -- main
 A@@git --bare push origin feat/x
-A@@gh -X DELETE api repos/o/r/issues/1
 A@@git config --comment --get core.pager x
 A@@X=$(gh api graphql -f query='{viewer{login}}')
 A@@eval "gh api graphql -f query='{viewer{login}}'"
@@ -2202,7 +2201,7 @@ for md in default auto; do
   t "0034 AC-4 (a) four merges ($md): within 40 s"          yes "$([ "$(cat "$TP/bg-gh-a4-$md/sec")" -lt 40 ] && echo yes || echo no)"
   t "0034 AC-4 (b) only the checks hang ($md): asks"        ask "$(cat "$TP/bg-gh-b-$md/res")"
   t "0034 AC-4 (b) only the checks hang ($md): taban dalı text" yes "$( TP="$TP/bg-gh-b-$md"; has "taban dalı doğrulanamadı" )"
-  t "0034 AC-4 (c) the checks fail at once ($md): asks" ask "$(cat "$TP/bg-gh-c-$md/res")"
+  t "0034 AC-4 (c) the checks fail at once ($md): asks" "$([ $md = auto ] && echo deny || echo ask)" "$(cat "$TP/bg-gh-c-$md/res")"
   t "0034 AC-4 (d) push after a hung gh ($md): no unread-config text" no "$( TP="$TP/bg-gh-d1-$md"; has "$X_FAIL" )"
   t "0034 AC-4 (d) commit on main after a hung gh ($md): commit text" yes "$( TP="$TP/bg-gh-d2-$md"; has "doğrudan main dalına commit." )"
   t "0034 AC-14 symbolic-ref hangs ($md): asks"             ask   "$(cat "$TP/bg-o4sl-$md/res")"
@@ -3048,9 +3047,9 @@ s59 fail-dev 'echo dev' 'exit 1'
 s59 fail-main 'echo main' 'exit 1'
 printf '%s\n' "$GREEN59" > "$S59/green.json"; s59 fail-base 'exit 1' "cat '$S59/green.json'"
 for md in default auto; do
-  t "0059 AC-1 oversized ($md)"                     ask         "$(g59 big "$T/ci-repo" "$md")"
-  t "0059 AC-1 checks query fails ($md)"            ask,yes     "$(g59 fail-dev "$T/ci-repo" "$md"),$(has 'CI durumu okunamadı')"
-  t "0059 AC-1 checks query fails, base main ($md)" ask,yes,yes "$(g59 fail-main "$T/ci-repo" "$md"),$(has 'CI durumu okunamadı'),$(has "main'e giden PR")"
+  t "0059 AC-1 oversized ($md)"                     "$([ $md = auto ] && echo deny || echo ask)"         "$(g59 big "$T/ci-repo" "$md")"
+  t "0059 AC-1 checks query fails ($md)"            "$([ $md = auto ] && echo deny || echo ask),yes"     "$(g59 fail-dev "$T/ci-repo" "$md"),$(if [ $md = auto ]; then errhas 'CI durumu okunamadı'; else has 'CI durumu okunamadı'; fi)"
+  t "0059 AC-1 checks query fails, base main ($md)" "$([ $md = auto ] && echo deny,yes,no || echo ask,yes,yes)" "$(g59 fail-main "$T/ci-repo" "$md"),$(if [ $md = auto ]; then errhas 'CI durumu okunamadı'; else has 'CI durumu okunamadı'; fi),$(if [ $md = auto ]; then errhas "main'e giden PR"; else has "main'e giden PR"; fi)"
   t "0059 AC-1 base query fails ($md)"              ask         "$(g59 fail-base "$T/ci-repo" "$md")"
 done
 # break cases: one text of guard.js is replaced in a copy of the harness; the row must then give the opposite answer
@@ -3065,6 +3064,169 @@ b59() { # b59 <name> <opposite> <dir> <cwd> <from> <to>
   b59 "another JSON shape read as []"       allow shape   "$R0"        'j.statusCheckRollup)) return ["UNKNOWN"];' 'j.statusCheckRollup)) return [];'
   b59 "conclusion used whatever the status" allow running "$T/ci-repo" 'c.status === "COMPLETED" ? c.conclusion : c.status' 'c.conclusion || c.status'
   b59 "the workflowName filter removed"     deny  other   "$T/ci-repo" 'if (c.workflowName !== "check") continue;' ''
+
+# --- spec 0060 §7.1 to §7.3: the folder and target of a merge, unknown gh names, `closed` -------------------------------------
+# P = R0 (project root), W = WT (its linked worktree), O = CL (another clone); base dev and green checks unless a row says otherwise.
+S60="$TP/s60"; mkdir -p "$S60" "$R0/sub60"; D60="$S60/ci"; tgit init -q -b feat/x "$D60"; mkdir -p "$D60/.github/workflows" "$D60/sub"
+E60='COMPANY_PR_BASE=dev COMPANY_PR_CI=SUCCESS'
+F60='PR birleştirmenin deposu, klasörü ya da hedefi kesin değil'
+U60='tanınmayan gh komutu'
+a60() { # a60 <row> <cwd> <text> <command>: a question in default, the same text as a refusal in auto
+  t "$1 (default): $4" ask,yes  "$(gb "$R0" "$2" "$4" default $E60),$(has "$3")"
+  t "$1 (auto): $4"    deny,yes "$(gb "$R0" "$2" "$4" auto $E60),$(errhas "$3")"
+}
+p60() { for md in default auto; do t "$1 ($md): $3" allow "$(gb "$R0" "$2" "$3" $md $E60)"; done; }   # p60 <row> <cwd> <command>
+q60() { for md in default auto; do t "$1 ($md): $4" "$2" "$(gb "$R0" "$3" "$4" $md $5)"; done; }        # q60 <row> <want> <cwd> <command> <env>
+
+for c in "cd $CL && gh pr merge 5" "pushd $CL; gh pr merge 5" "(cd $CL && gh pr merge 5)" "bash -c 'cd $CL && gh pr merge 5'" "gh pr merge 5; cd $CL && gh pr merge 5"; do
+  a60 "0060 AC-1" "$R0" "$F60" "$c"
+done
+a60 "0060 AC-1 session folder in another repository" "$CL" "$F60" 'gh pr merge 5'
+
+for c in 'cd "$D" &&' 'cd $(cat f) &&' 'cd &&' 'cd - &&' 'cd a b &&' 'cd sub60 &&' 'popd;' "cd $S60/missing &&" "GIT_DIR=$CL/.git" "GIT_COMMON_DIR=$CL/.git" \
+  "export GIT_DIR=$CL/.git;" "env -C $CL" "env -C$CL" "env -iC $CL" "env --chdir=$CL" "sudo -D $CL"; do
+  a60 "0060 AC-2" "$R0" "$F60" "$c gh pr merge 5"
+done
+a60 "0060 AC-2" "$R0" "$F60" "env -C $CL bash -c 'gh pr merge 5'"
+a60 "0060 AC-2" "$R0" "$F60" "GIT_DIR=$CL/.git sh -c 'gh pr merge 5'"
+G60=$(PATH="$GPATH"; command -v git)
+g60() { mkdir -p "$S60/$1"; printf '#!/bin/sh\ncase "$*" in *%s*) %s;; esac\nexec "%s" "$@"\n' "$2" "$3" "$G60" > "$S60/$1/git"; chmod +x "$S60/$1/git"; }
+g60 gitfail rev-parse 'exit 128'; g60 githang rev-parse 'exec sleep 30'; g60 toplevel 'rev-parse\ --show-toplevel' 'exec sleep 30'
+( GPATH="$S60/gitfail:$GPATH"; a60 "0060 AC-2 git fails at rev-parse" "$R0" "$F60" "cd $WT && gh pr merge 5"; echo "$pass $fail" > "$S60/n" ); read -r pass fail < "$S60/n"
+( GPATH="$S60/githang:$GPATH"; c="cd $WT && gh pr merge 5"
+  for md in default auto; do
+    b60s=$(date +%s); got=$(gb "$R0" "$R0" "$c" $md $E60); b60s=$(($(date +%s)-b60s))
+    if [ $md = auto ]; then t "0060 AC-2 git hangs at rev-parse ($md): $c" deny,yes "$got,$(errhas "$F60")"
+    else t "0060 AC-2 git hangs at rev-parse ($md): $c" ask,yes "$got,$(has "$F60")"; fi
+    echo "time  0060 AC-2 git hangs at rev-parse ($md): $b60s s"
+    t "0060 AC-2 git hangs at rev-parse ($md): the call ends within 40 s" yes "$([ $b60s -lt 40 ] && echo yes || echo no)"
+  done; echo "$pass $fail" > "$S60/n" ); read -r pass fail < "$S60/n"
+# a script text already read is skipped on a later reading: its "target changed" mark must still hold the merge
+a60 "0060 AC-1 cached script" "$R0" "$F60" "$(printf "dash -c 'gh repo set-default a/b'\ntrue # '\nx' ; gh pr merge 5 ; echo 'y\nz # '")"
+
+for c in "cd $WT &&" 'git switch feat/y &&' 'git co feat/x &&' 'gh pr checkout 7 &&' 'gh pr co 7 &&' "bash -c 'git switch feat/x' &&"; do
+  a60 "0060 AC-3" "$R0" "$F60" "$c gh pr merge --merge"
+done
+a60 "0060 AC-3" "$R0" "$F60" 'git status && gh pr merge "" --merge'
+a60 "0060 AC-3" "$R0" "$F60" 'gh pr --squash 7 merge'
+p60 "0060 AC-3 alone" "$R0" 'gh pr merge --merge'
+p60 "0060 AC-3 alone" "$WT" 'gh pr merge --merge'
+for c in 'gh pr edit 5 -B main &&' 'gh pr edit 5 --base=main &&' 'gh repo set-default o/r &&' 'git remote add github https://github.com/o/r.git &&' "bash -c 'gh repo set-default o/r' &&"; do
+  a60 "0060 AC-3" "$R0" "$F60" "$c gh pr merge 5"
+done
+
+for md in default auto; do
+  t "0060 AC-4 subfolder of a repository with workflows ($md)" deny,yes "$(gb "$D60" "$D60/sub" 'gh pr merge 5' $md COMPANY_PR_BASE=dev COMPANY_PR_CI=),$(errhas 'kontrol listesi boş')"
+  t "0060 AC-4 its root ($md)"                                deny "$(gb "$D60" "$D60" 'gh pr merge 5' $md COMPANY_PR_BASE=dev COMPANY_PR_CI=)"
+  t "0060 AC-4 subfolder without workflows ($md)"             allow "$(gb "$R0" "$R0/sub60" 'gh pr merge 5' $md COMPANY_PR_BASE=dev COMPANY_PR_CI=)"
+done
+( GPATH="$S60/toplevel:$GPATH"; E60='COMPANY_PR_BASE=dev COMPANY_PR_CI='; a60 "0060 AC-4 git hangs at --show-toplevel" "$R0" "$F60" 'gh pr merge 5'; echo "$pass $fail" > "$S60/n" ); read -r pass fail < "$S60/n"
+
+for c in 'gh pr merge 5 --merge --match-head-commit abc'; do p60 "0060 AC-5" "$R0" "$c"; p60 "0060 AC-5 from P/sub" "$R0/sub60" "$c"; p60 "0060 AC-5 from W" "$WT" "$c"; done
+for c in "cd $WT && gh pr merge 5 --merge --match-head-commit abc" "cd $R0/sub60 && gh pr merge 5" "cd $WT && git status && gh pr merge 5" "bash -c 'cd $CL'; gh pr merge 5" \
+  "bash -c 'gh pr merge 5'" "bash -c 'gh pr merge --merge'" "cd $WT && git status" "cd $CL && gh pr view 5" 'cd "$D" && gh pr checks 5' 'gh pr checkout 7 && gh pr merge 5'; do
+  p60 "0060 AC-5" "$R0" "$c"
+done
+
+R60='COMPANY_PR_BASE=dev COMPANY_PR_CI=FAILURE'; M60='COMPANY_PR_BASE=main COMPANY_PR_CI=SUCCESS'
+for c in "cd $CL && gh pr merge 5" "cd $WT && gh pr merge 5" 'gh pr -t update-branch merge 5'; do q60 "0060 AC-6 red check" deny "$R0" "$c" "$R60"; done
+for c in 'gh pr merge 5' "cd $WT && gh pr merge 5"; do
+  for md in default auto; do t "0060 AC-6 base main ($md): $c" ask,yes "$(gb "$R0" "$R0" "$c" $md $M60),$(has "main'e giden PR birleştirme.")"; done
+done
+  t "0060 AC-6 base main, another clone (default)" ask,yes  "$(gb "$R0" "$R0" "cd $CL && gh pr merge 5" default $M60),$(has "$F60")"
+  t "0060 AC-6 base main, another clone (auto)"    deny,yes "$(gb "$R0" "$R0" "cd $CL && gh pr merge 5" auto $M60),$(errhas "$F60")"
+
+for c in "gh alias set mg 'pr merge'" "gh alias set --clobber mg 'pr merge'" 'gh alias import f.yml' "bash -c \"gh alias set mg 'pr merge'\""; do
+  a60 "0060 AC-7" "$R0" 'gh takma adı (alias) tanımlama' "$c"
+done
+a60 "0060 AC-7" "$R0" 'depo yönetimi.' 'gh repo sync'
+a60 "0060 AC-7" "$R0" 'depo yönetimi.' 'gh repo sync o/r --force'
+a60 "0060 AC-7" "$R0" "PR dalını güncelleme" 'gh pr update-branch 5'
+for c in 'gh alias list' 'gh alias delete mg' 'gh repo view'; do p60 "0060 AC-7" "$R0" "$c"; done
+
+a60 "0060 AC-8" "$R0" "$U60 (\"mg\")" 'gh mg 5'
+a60 "0060 AC-8" "$R0" "$U60 (\"mg\")" 'gh pr mg 5'
+for c in 'gh "$X" 5' 'gh mg --help' 'gh co 5' 'gh help' 'gh extension exec mg 5' 'time gh mg 5' "cd $WT && gh mg 5" "bash -c 'gh mg 5'"; do
+  a60 "0060 AC-8" "$R0" "$U60" "$c"
+done
+
+for w in a11y accessibility actions alias api at attestation browse cache codespace completion config cs discussion event gist issue label org pr project repo rs ruleset run search status variable version workflow; do
+  p60 "0060 AC-9" "$R0" "gh $w --help"
+done
+for w in checkout checks close co comment create diff edit list lock ls new ready reopen revert review status unlock view; do
+  p60 "0060 AC-9" "$R0" "gh pr $w --help"
+done
+for c in 'gh' 'gh --version & echo x' "gh --version # it's x" 'gh pr checks 5 --watch | tail -1' 'if gh pr checks 5; then echo x; fi' 'N=$(gh run list --limit 1)' \
+  'echo gh mg 5' 'which gh jq' 'command -v gh jq' 'git commit -m "gh mg 5"'; do
+  p60 "0060 AC-9" "$R0" "$c"
+done
+
+# the row of spec 0032 that now also meets the unknown-name rule
+  t "0060 AC-10 gh -X DELETE api (default)" ask  "$(gb - "$R0" 'gh -X DELETE api repos/o/r/issues/1' default)"
+  t "0060 AC-10 gh -X DELETE api (auto)"    deny "$(gb - "$R0" 'gh -X DELETE api repos/o/r/issues/1' auto)"
+
+  t "0060 AC-12 guard.js names no gh configuration" 0 "$(grep -c -e 'GH_CONFIG_DIR' -e '\.config/gh' "$H/guard.js")"
+mkdir -p "$S60/log"; printf '#!/bin/sh\necho "$*" >> "%s"\n' "$S60/gh.log" > "$S60/log/gh"; chmod +x "$S60/log/gh"; : > "$S60/gh.log"
+( GPATH="$S60/log:$GPATH"; gb "$R0" "$R0" 'gh mg 5' default >/dev/null; gb "$R0" "$R0" "gh alias set mg 'pr merge'" default >/dev/null )
+  t "0060 AC-12 the guard runs no gh for an unknown name or an alias" 0 "$(wc -l < "$S60/gh.log" | tr -d ' ')"
+
+for c in 'gh -R o/r mg 5' 'gh --repo=o/r mg 5' 'gh --help mg' 'gh --version mg' 'gh pr --help mg 5' 'gh pr --version view mg 5' 'gh pr -t view mg 5'; do
+  a60 "0060 AC-15" "$R0" "$U60 (\"mg\")" "$c"
+done
+a60 "0060 AC-15" "$R0" "$U60 (\"--foo\")" 'gh --foo mg pr view 5'
+a60 "0060 AC-15" "$R0" "$U60 (\"-h\")" 'gh -h pr view 5'
+a60 "0060 AC-15" "$R0" "$U60 (\"--x=1\")" 'gh --x=1 pr merge'
+for c in 'gh --help' 'gh --version' 'gh pr --help' 'gh pr -t x view 5'; do p60 "0060 AC-15" "$R0" "$c"; done
+for md in default auto; do t "0060 AC-15 ($md): gh -R o/r pr view 5" allow "$(gb "$R0" "$R0" 'gh -R o/r pr view 5' $md $E60)"; done
+
+# fix round 1 (SEC-01, SEC-06): a repeated `cd` does not use up the script cap; past the cap of re-reads the call is held
+c=''; for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32; do c="${c}cd $R0/sub60; dash -c 'make'; "; done
+for md in default auto; do t "0060 AC-6 red check after 32 repeated reads ($md)" deny "$(gb "$R0" "$R0" "${c}dash -c 'gh pr merge 5'" $md $R60)"; done
+c=''; for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36; do c="${c}cd /x60/$n; dash -c 'make'; "; done
+for md in default:ask auto:deny; do t "0060 AC-6 re-read cap (${md%:*})" "${md#*:}" "$(gb "$R0" "$R0" "$c" ${md%:*} $E60)"; done
+# SEC-02
+for c in "declare -x GIT_DIR=$CL/.git;" "typeset -x GIT_DIR=$CL/.git;" "declare -x GIT_COMMON_DIR=$CL/.git;" "readonly GIT_DIR=$CL/.git; export GIT_DIR;" \
+  "GIT_DIR+=$CL/.git;" "export GIT_DIR+=$CL/.git;"; do
+  a60 "0060 AC-2" "$R0" "$F60" "$c gh pr merge 5"
+done
+# SEC-03: the body of a shell behind a wrapper with options is read; the body of another command stays data
+H60=$(printf 'env -C %s bash <<E\ngh pr merge 5\nE' "$CL")
+for c in "$H60" "env -C $CL bash <<< 'gh pr merge 5'"; do a60 "0060 AC-2" "$R0" "$F60" "$c"; q60 "0060 AC-6 red check" deny "$R0" "$c" "$R60"; done
+p60 "0060 AC-5" "$R0" "$(printf 'env -C %s cat <<E\ngh pr merge 5\nE' "$CL")"
+# SEC-01 with SEC-03: the bodies only SEC-03 reads do not use up the script cap; past their own cap the call is held
+c=''; for n in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33; do c="$c$(printf 'env -C %s bash <<E\nmake x%s\nE' "$CL" "$n")
+"; done
+for md in default auto; do t "0060 AC-6 red check after 33 wrapped bodies ($md)" deny "$(gb "$R0" "$R0" "${c}dash -c 'gh pr merge 5'" $md $R60)"; done
+for md in default:ask auto:deny; do t "0060 AC-6 wrapped body cap (${md%:*})" "${md#*:}" "$(gb "$R0" "$R0" "$c" ${md%:*} $E60)"; done
+# SEC-05: `cd <symlink>/..` is judged where the shell goes and where `git` finds it
+mkdir -p "$WT/sub60w" "$CL/sub60p"; ln -s "$WT/sub60w" "$CL/linkw60"; ln -s "$CL/sub60p" "$R0/link60p"
+a60 "0060 AC-1" "$R0" "$F60" "cd $CL/linkw60/.. && gh pr merge 5"
+a60 "0060 AC-1" "$R0" "$F60" "set -P; cd $R0/link60p/.. && gh pr merge 5"
+# SEC-07: the reason carries no raw control or direction character; letters stay
+c=$(printf 'gh m\304\237\302\233\342\200\256\342\200\250g 5')
+  t "0060 AC-8 reason escapes direction characters" deny,yes "$(gb "$R0" "$R0" "$c" auto $E60),$(errhas "$(printf 'm\304\237')\\u009b\\u202e\\u2028g")"
+# QA-02: words behind `#` are no command for the name test and the folder list; a merge there is judged as before
+for c in 'gh pr view 5 # gh cli is slow' "$(printf '# cd /tmp\ngh pr merge 5 --merge')" "$(printf '# the gh version\ngh --version')"; do p60 "0060 AC-9" "$R0" "$c"; done
+a60 "0060 AC-2" "$R0" "$F60" "cd $CL && true # gh pr merge 5"
+a60 "0060 AC-1" "$R0" "$F60" "$(printf '# note\ncd %s && gh pr merge 5' "$CL")"
+a60 "0060 AC-1" "$R0" "$F60" "$(printf '# note \\\ncd %s && gh pr merge 5' "$CL")"
+a60 "0060 AC-8" "$R0" "$U60 (\"mg\")" "$(printf '# note\ngh mg 5')"
+# QA-03
+for c in 'git remote rename x github; gh pr merge 5' "chdir $CL && gh pr merge 5" 'git switch feat/y & gh pr merge --merge'; do a60 "0060 AC-3" "$R0" "$F60" "$c"; done
+
+# break cases (AC-11): one text of guard.js is replaced in a copy of the harness; the row must then give the wrong answer
+b60() { # b60 <name> <wrong> <from> <to> <project> <cwd> <command> <mode> <env>
+  b="$S60/break-$(printf '%s' "$1" | tr ' ' '-')"; mkdir -p "$b"; cp "$H"/*.js "$b/"; cp -R "$H/keys" "$b/"
+  n=$(node -e 'const fs = require("fs"); const [f, from, to] = process.argv.slice(1); const p = fs.readFileSync(f, "utf8").split(from);
+    fs.writeFileSync(f, p.join(to)); console.log(p.length - 1);' "$b/guard.js" "$3" "$4")
+  got=$( GUARD="$b/guard.js"; gb "$5" "$6" "$7" "$8" $9 )
+  t "0060 AC-11 break: $1" "$2,1" "$got,$n"
+}
+  b60 "every folder counted as the project repository" allow 'real(d) === real(root) || (' 'true || (' "$R0" "$R0" "cd $CL && gh pr merge 5" default "$E60"
+  b60 "repository root not searched for workflows" allow 'top.rc === 0 && fs.existsSync(' 'false && fs.existsSync(' "$D60" "$D60/sub" 'gh pr merge 5' default 'COMPANY_PR_BASE=dev COMPANY_PR_CI='
+  b60 "target changed never set" allow 'st.moved = true' 'st.moved = false' "$R0" "$R0" 'gh repo set-default o/r && gh pr merge 5' default "$E60"
+  b60 "every gh name counted as known" allow 'litWord(w) && list.includes(w.t)' 'true' "$R0" "$R0" 'gh mg 5' default "$E60"
+  b60 "closed asks in every mode" ask 'note(modeAsks ? "ask" : "deny", why)' 'note("ask", why)' "$R0" "$R0" "cd $CL && gh pr merge 5" auto "$E60"
 
 echo; if [ "$fail" -eq 0 ]; then echo "GUARD TESTS GREEN: $pass passed, 0 failed"; else echo "GUARD TESTS FAILED: $pass passed, $fail failed"; fi
 [ "$fail" -eq 0 ]

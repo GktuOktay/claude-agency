@@ -217,7 +217,11 @@ const deny = (why) => { process.stderr.write("BLOCKED by company guard: " + why 
 
 // ---- spec 0004 T-6: the Bash branch (§7.4, §7.5, §7.7, §7.8) ---------------------------------
 // Text taken from the event or from a spec appears in a reason as a JSON string literal, cut to 200 characters (§7.8).
-const quote = (s) => { const q = JSON.stringify(String(s)); return q.length > 200 ? q.slice(0, 199) + "…" : q; };
+const quote = (s) => {
+  // spec 0060 SEC-07: outside printable ASCII only Turkish letters stay as they are
+  const q = JSON.stringify(String(s)).replace(/[^\x20-\x7eçğıİöşüÇĞÖŞÜâîûÂÎÛ]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  return q.length > 200 ? q.slice(0, 199) + "…" : q;
+};
 // Modes proven to show a hook dialog (§7.7). Without the policy module only the two modes the signed spec names remain.
 const ASK_MODES = policy && Array.isArray(policy.ASK_MODES) ? policy.ASK_MODES : ["default", "plan"];
 const HEREDOC = /<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\s*\1(?=\s|$)/g;                           // the expression of strip()
@@ -660,7 +664,7 @@ function shLex(src, comments, flat, ext, docsOpen) {
         let e = s.indexOf("\n", i); if (e < 0) e = s.length; cEnd = e;
         const body = s.slice(i, e);
         if (comments && /['"`\\$()<>]/.test(body)) { alt = true; s = s.slice(0, i) + body.replace(/['"`\\$()<>]/g, " ") + s.slice(e); }
-        mark("end");
+        mark("end"); seg.words[seg.words.length - 1].hash = true;          // a comment, up to the end of the segment
       } else if ((c === "<" || c === ">" || c === "&") && !(n === "(" && c !== "&")) {
         if (c === "<" && n === "<" && s[i + 2] !== "<") {
           const shift = arBase !== null;                                                   // S-35
@@ -717,6 +721,10 @@ function readArgs(words, spec) {
   return r;
 }
 const names = (s) => s.split(" ");
+// spec 0060 §7.2: the command names of gh v2.108.0; any other may be an alias or an extension
+const GH_NAMES = names("a11y accessibility actions alias api at attestation auth browse cache codespace completion config cs discussion event gist gpg-key issue label org pr project release repo rs ruleset run search secret ssh-key status variable version workflow");
+const GH_PR_NAMES = names("checkout checks close co comment create diff edit list lock ls merge new ready reopen revert review status unlock update-branch view");
+const GH_FOLDER = "PR birleştirmenin deposu, klasörü ya da hedefi kesin değil (fail closed): tek başına, projenin klasöründen, PR numarasıyla çalıştır.";
 const PUSH_FREE = names("--verbose --quiet --dry-run --porcelain --progress --thin --atomic --set-upstream --force-if-includes --ipv4 --ipv6");
 const PUSH_ASKS = names("--force --force-with-lease --delete --mirror --prune --all --branches --tags --follow-tags");                  // asked by their own rules
 const PUSH_ARGS = { flags: new Set([...PUSH_FREE, ...PUSH_FREE.map((x) => "--no-" + x.slice(2)), ...PUSH_ASKS]), values: new Set(["--push-option", "--repo"]), f: "vqnu46fd", v: "o" };
@@ -730,6 +738,8 @@ const CONFIG_VALUES = names("--file --blob --type --default --comment --value --
 const CONFIG_ARGS = { flags: new Set([...CONFIG_GET, ...CONFIG_SHOW, ...CONFIG_WRITE, "--fixed-value", "--all", "--regexp"].filter((x) => !CONFIG_VALUES.includes(x))), values: new Set(CONFIG_VALUES), f: "lze", v: "ft" };
 const REMOTE_ARGS = { flags: new Set(), values: new Set(), f: "", v: "" };
 const GH_FIELDS = names("-f --raw-field -F --field");
+// `gh pr edit`: every short option takes a value, so `-B` is read in a cluster too
+const GH_EDIT_ARGS = { flags: new Set(), values: new Set(["--base"]), f: "", v: "BFbmt", eq: true };
 const GH_API_ARGS = { flags: new Set(names("--include --paginate --silent --slurp --verbose --help")), values: new Set(names("--header --jq --template --preview --hostname --cache --method --field --raw-field --input")), f: "i", v: "HqtpXfF", eq: true };
 
 // --- spec 0045: inline harness loads, fake terminals, fed shells (R-1..R-6, §7) ---------------------------------------------
@@ -1332,6 +1342,7 @@ function bashBranch(ev) {
   // Permission-mode rule (§7.7), applied here without the policy module to the signing, key, installer and repair asks.
   const mode = ev.permission_mode;
   const modeAsks = mode === undefined || mode === null || ASK_MODES.includes(mode);
+  const closed = (why) => note(modeAsks ? "ask" : "deny", why);  // spec 0060 §7.3: a question only where the dialog is proven
   const pathless = (why) => {
     if (modeAsks) return note("ask", why);
     const shown = String(mode).replace(/[^\x20-\x7e]/g, "?").slice(0, 40);
@@ -1619,7 +1630,11 @@ function bashBranch(ev) {
   const branchOf = (pre) => { const r = qgit(pre, [], ["symbolic-ref", "--short", "HEAD"]); return r.rc === 0 ? r.out : null; };
 
   // spec 0011: effective branch within one call (REQ-4, §7.2), destination lookups (REQ-5, §7.3)
-  let st = { b: null, touched: false };
+  // spec 0060 §7.1: dirs = folders the command changed to (null: unknown; replaced, never mutated), moved = target changed, ran = a command was read
+  const fresh = () => ({ b: null, touched: false, dirs: [], moved: false, ran: false });
+  let st = fresh();
+  const restore = (k) => { k.moved = k.moved || st.moved; k.ran = k.ran || st.ran; st = k; };
+  const moveTarget = () => { st.moved = true; };
   let foreign = 0;                                                                    // > 0: inside `git submodule foreach`, a push goes to another repository (REQ-12)
   const SAME = {};
   const LIT_BRANCH = /^[\w.\/+-]+$/;
@@ -1777,6 +1792,7 @@ function bashBranch(ev) {
     }
     if (sub === "remote") {
       const op = readArgs(args, REMOTE_ARGS).ops;
+      if (op.length && ["add", "rename", "remove", "rm", "set-url"].includes(op[0].t)) moveTarget();
       const named = args.some((x) => x.t === "origin" || !litWord(x));
       if (op.length && (op[0].dyn || op[0].t === "set-url" || (["add", "rename", "remove", "rm"].includes(op[0].t) && named))) envelope(args.some((x) => x.t === "origin") ? "origin adresini değiştirme." : "git remote: uzak depo adresini değiştirme.");
     }
@@ -1805,6 +1821,33 @@ function bashBranch(ev) {
   };
   // 0 = no opinion, 1 = asks, 2 = asks and no method was named (the text adds the hint)
   const apiWrites = (args, inText) => apiAsk(args, inText) ? (readArgs(args, GH_API_ARGS).opts.some((o) => o.n === "-X" || o.n === "--method") ? 1 : 2) : 0;
+  // every folder the merge may run in belongs to the project's repository (the same shared git folder)
+  const inProject = () => {
+    const root = process.env.CLAUDE_PROJECT_DIR || cwd;
+    const common = (d) => { const r = qgit([], [], ["rev-parse", "--git-common-dir"], d); return r.rc === 0 && r.out ? real(path.resolve(real(d), r.out)) : null; };
+    return [cwd, ...st.dirs].every((d) => real(d) === real(root) || (common(d) !== null && common(d) === common(root)));
+  };
+  // spec 0060 §7.2: the command name as gh finds it: options are skipped, an unknown one swallows the next word
+  const ghName = (ws) => {
+    let j = 0; let odd = null;
+    const next = (first) => {
+      for (; j < ws.length; j++) {
+        const t = ws[j].t;
+        if (!t.startsWith("-") || t === "-") return ws[j++];
+        if (first && !odd && !/^(--help|--version|--repo(=.*)?|-R.*)$/.test(t)) odd = ws[j];
+        if (!(t.includes("=") || /^-[^-]./.test(t) || t === "--help" || (first && t === "--version"))) j++;
+      }
+      return null;
+    };
+    const known = (list, w) => litWord(w) && list.includes(w.t);
+    const unknown = (w) => closed("tanınmayan gh komutu (" + quote(w.t) + "): takma ad ya da eklenti olabilir, ne çalıştırdığı okunamadı (fail closed).");
+    const name = next(true);
+    if (odd) return unknown(odd);
+    if (!name) return;
+    if (!known(GH_NAMES, name)) return unknown(name);
+    const sub = name.t === "pr" ? next(false) : null;
+    if (sub && !known(GH_PR_NAMES, sub)) unknown(sub);
+  };
   const merges = new Map();                                                           // one pair of `gh` lookups per PR and guard call
   const ghRules = (all, inText) => {
     // `-R`/`--repo` and its value stand wherever they like: the rules below read the words without them (REQ-15)
@@ -1836,9 +1879,12 @@ function bashBranch(ev) {
       }
       return -1;
     };
-    const GH_GUARDED = new Map([["pr", ["merge"]], ["repo", ["delete", "archive", "rename", "edit", "transfer", "create", "fork"]], ["issue", ["delete"]], ["workflow", ["run"]]]);
-    const a0 = words.map((x) => x.t); const si = GH_GUARDED.has(a0[0]) ? ghSub(a0, GH_GUARDED.get(a0[0])) : -1;
+    const GH_GUARDED = new Map([["pr", ["merge", "update-branch"]], ["repo", ["delete", "archive", "rename", "edit", "transfer", "create", "fork", "sync"]], ["alias", ["set", "import"]], ["issue", ["delete"]], ["workflow", ["run"]]]);
+    const a0 = words.map((x) => x.t); const mi = a0[0] === "pr" ? ghSub(a0, ["merge"]) : -1;    // `merge` first: never read as another word
+    const si = mi > 0 ? mi : GH_GUARDED.has(a0[0]) ? ghSub(a0, GH_GUARDED.get(a0[0])) : -1;
     const a = si > 1 ? [a0[0]].concat(a0.slice(si)) : a0;
+    if (a0[0] === "pr" && ghSub(a0, ["edit"]) > 0 && readArgs(words, GH_EDIT_ARGS).opts.some((o) => o.n === "-B" || o.n === "--base")) moveTarget();
+    if (a0[0] === "repo" && ghSub(a0, ["set-default"]) > 0) moveTarget();
     if (a[0] === "pr" && a[1] === "merge") {
       // PR argument (spec 0034 §7.2): the first operand after `merge`, never the value of an option that takes one (S-47, S-59)
       let target; const pa = prw.map((x) => x.t); const pg = pa.indexOf("pr"); const ps = ghSub(pa.slice(pg), ["merge"]); const rest = pa.slice(pg + (ps > 0 ? ps : 1) + 1);
@@ -1862,6 +1908,8 @@ function bashBranch(ev) {
       const urlArg = target !== undefined && target.includes("://");                          // a PR URL names its repository (REQ-4)
       // S-65: inside `git submodule foreach` the merge runs in each submodule's own repository: ask, no lookup
       if (repo || urlArg || env.host || env.bare || foreign) envelope("-R ile adı verilen depoda PR birleştirme.");
+      // spec 0060 §7.1: the folder and the target are certain, else the merge is held
+      if (st.dirs === null || ghAt.opt || (!target && (ghAt.ran || ps > 1)) || st.moved || !inProject()) closed(GH_FOLDER);
       if (foreign || (repo && rv === null && !empty && !missing)) return;
       const key = target + "\0" + (rv || "") + (hostOdd ? "\0h" : "");
       if (merges.has(key)) return; merges.set(key, true);
@@ -1871,15 +1919,25 @@ function bashBranch(ev) {
       // The guard is a merge gate of its own, whatever branch protection the base has: no merge unless CI is green.
       const checks = odd && process.env.COMPANY_PR_CI === undefined ? null : prChecks(target, cwd, rv);
       // A repo with CI workflows but no reported checks yet (PR just opened) is NOT green: wait for the first run.
-      if (checks && checks.length === 0 && fs.existsSync(path.join(cwd, ".github", "workflows"))) refuse("CI henüz sonuç bildirmedi (kontrol listesi boş): ilk koşu bitmeden birleştirilmez.");
+      if (checks && checks.length === 0) {
+        const no = "CI henüz sonuç bildirmedi (kontrol listesi boş): ilk koşu bitmeden birleştirilmez.";
+        if (fs.existsSync(path.join(cwd, ".github", "workflows"))) refuse(no);
+        else {
+          const top = qgit([], [], ["rev-parse", "--show-toplevel"], cwd);
+          if (top.rc === 0 && fs.existsSync(path.join(top.out, ".github", "workflows"))) refuse(no);
+          else if (top.rc === -1) closed(GH_FOLDER);
+        }
+      }
       if (checks && checks.length && checks.some((c) => !GOOD_CHECK.has(c.toUpperCase()))) refuse("CI yeşil değil (" + [...new Set(checks)].map(quote).join(", ") + "): kırmızı veya sürmekte olan PR birleştirilmez.");
       const base = odd && !process.env.COMPANY_PR_BASE ? null : prBase(target, cwd, rv);
       if (base === null || ghLate) envelope("PR'ın taban dalı doğrulanamadı (fail closed).");
       else if (isProtected(base)) envelope("main'e giden PR birleştirme.");
-      if (checks === null && base !== null && !ghLate) envelope("PR'ın CI durumu okunamadı (fail closed): gh pr checks ile bak, başka yoldan birleştirme.");
+      if (checks === null && base !== null && !ghLate) closed("PR'ın CI durumu okunamadı (fail closed): gh pr checks ile bak, başka yoldan birleştirme.");
     }
     if (a[0] === "release") envelope("sürüm yayını.");
-    if (a[0] === "repo" && ["delete", "archive", "rename", "edit", "transfer", "create", "fork"].includes(a[1])) envelope("depo yönetimi.");
+    if (a[0] === "repo" && GH_GUARDED.get("repo").includes(a[1])) (a[1] === "sync" ? closed : envelope)("depo yönetimi.");
+    if (a[0] === "alias" && GH_GUARDED.get("alias").includes(a[1])) closed("gh takma adı (alias) tanımlama: birleştirme kuralını gizleyebilir.");
+    if (a[0] === "pr" && a[1] === "update-branch") closed("PR dalını güncelleme: PR'ın dalı main olabilir.");
     if (a[0] === "issue" && a[1] === "delete") envelope("issue silme.");
     if (a[0] === "workflow" && a[1] === "run") envelope("iş akışı tetikleme.");
     if (a[0] === "secret" || a[0] === "auth" || a[0] === "ssh-key" || a[0] === "gpg-key") envelope("kimlik/sır yönetimi.");
@@ -1889,7 +1947,7 @@ function bashBranch(ev) {
   // quoted word only where a command name stands. An end mark (`&`, `)`, `#`) ends the command: judged with and without the words after it.
   // Environment (spec 0034 §7.2, REQ-9): `GH_REPO=` and `GH_HOST=` words before `gh` in the same segment (`env` too) or exported in an earlier segment;
   // of two the last wins. An earlier assignment without `export` is bare: the PR merge only asks. ghEnv is set before each `gh` rule run.
-  let ghAsg = []; let ghEnv = null;
+  let ghAsg = []; let ghEnv = null; let ghAt = { opt: false, ran: false };
   const asgOf = (ws, exp) => ws.filter((x) => !x.mark && /^GH_(REPO|HOST)=/.test(x.t)).map((x) => ({ n: x.t.slice(0, x.t.indexOf("=")), w: x, exp }));
   const ghEnvOf = (pre) => {
     const all = ghAsg.filter((x) => x.exp).concat(asgOf(pre, true));
@@ -1905,14 +1963,42 @@ function bashBranch(ev) {
     return n(j) === "foreach" ? j : -1;
   };
   const gitWord = (ws, i) => { const w = ws[i]; return !w.mark && path.basename(w.t) === "git" && !isAssign(w) && (!w.q || atCommand(ws, i)); };
+  // the words of the command the word at i belongs to, up to that word
+  const cmdOf = (ws, i) => { let k = i; while (k > 0 && !ws[k - 1].mark) k--; return ws.slice(k, i); };
+  const GIT_SET = /^GIT_\w*\+?=/; const DECLARES = new Set(["export", "declare", "typeset", "readonly"]);
+  const optioned = (ws) => ws.some((x) => x.t.startsWith("-") || GIT_SET.test(x.t));
+  // after a `#` mark the words are a comment for the folder list and the name test; not with a line continuation, which the lexer joins
+  const joined = /\\\r?\n/.test(full);
+  const hashAt = (ws) => { const k = joined ? -1 : ws.findIndex((x) => x.hash); return k < 0 ? ws.length : k; };   // once per segment
+  // spec 0060 §7.1: what the word at i does to the folders of the commands after it
+  const follow = (ws, i) => {
+    const w = ws[i];
+    if (GIT_SET.test(w.t) && (atCommand(ws, i) || cmdOf(ws, i).some((x) => DECLARES.has(x.t)))) st.dirs = null;
+    if (!["cd", "chdir", "pushd", "popd"].includes(w.t) || !atCommand(ws, i)) return;
+    let e = i + 1; while (ws[e] && !ws[e].mark) e++;
+    const to = ws[i + 1];
+    const dir = e === i + 2 && litWord(to) ? expand({ text: to.t, quoted: !to.tilde }) : "";
+    // both readings of `link/..`: the folder the kernel finds (`set -P`, `git`) and the one the shell's `cd` goes to
+    if (!st.dirs || !path.isAbsolute(dir)) { st.dirs = null; return; }
+    let phys = dir; try { phys = fs.realpathSync.native(dir); } catch { /* not there: `git` fails in it, so it is held */ }
+    st.dirs = [...new Set(st.dirs.concat(phys, path.resolve(dir)))];
+  };
   const judgeWords = (sg, inText) => {
     const ws = sg.words;
     const fe = ws.map((x, k) => (gitWord(ws, k) ? foreachAt(ws, k) : -1)).filter((f) => f >= 0);
+    const hash = hashAt(ws);
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i]; const b = w.mark ? "" : path.basename(w.t);
+      if (!flatRead && !w.mark && i <= hash) follow(ws, i);
       if ((b !== "git" && b !== "gh") || w.t.startsWith("-") || isAssign(w) || (w.q && path.basename(w.blank) !== b && !atCommand(ws, i))) continue;
       const pre = ws.slice(0, i).filter((x) => !x.mark); const after = ws.slice(i + 1); const end = after.findIndex((x) => x.mark === "end");
       const own = end < 0 ? after : after.slice(0, end);
+      if (b === "gh") {
+        const before = cmdOf(ws, i);
+        ghAt = { opt: !flatRead && optioned(before), ran: st.ran || ws.slice(0, i).some((x) => x.mark === "end") };
+        const looksUp = before.some((x, k) => path.basename(x.t) === "command" && before.slice(k + 1).some((y) => /^-[vV]$/.test(y.t)));
+        if (!flatRead && !looksUp && i <= hash && atCommand(ws, i)) ghName(own.filter((x) => !x.mark));
+      }
       const run = (list) => {
         const a = list.filter((x) => !x.mark);
         if (b === "gh") { ghEnv = ghEnvOf(pre); ghRules(a, inText); } else gitRules(pre, a, { bad: sg.bad || own.some((x) => x.mark === "open") });
@@ -1920,9 +2006,9 @@ function bashBranch(ev) {
       // a word of an unquoted `foreach` command: its push goes to another repository, its branch switch ends with it
       const inFe = fe.some((f) => f < i && !ws.slice(f, i).some((x) => x.mark === "end"));
       const keep = Object.assign({}, st); if (inFe) foreign++;
-      if (end >= 0) { const before = Object.assign({}, st); run(after); st = before; }
+      if (end >= 0) { const before = Object.assign({}, st); run(after); restore(before); }
       run(own);
-      if (inFe) { foreign--; st = keep; }
+      if (inFe) { foreign--; restore(keep); }
     }
   };
   // spec 0034 §7.3: the script texts of a segment, as the shell gets them: after `-c` (options before it), `eval`, `foreach`,
@@ -1969,16 +2055,21 @@ function bashBranch(ev) {
         if (/^[-+][A-Za-z]+$/.test(t)) { if (t[0] === "-" && t.includes("c")) c = true; if (/[oO]$/.test(t)) k++; continue; }
         break;
       }
-      if (c) { if (k < r.length) out.push({ text: r[k].t, foreign: false }); continue; }
-      if ((r[k] && r[k].t !== "-" && r[k].t !== "/dev/stdin") || !atCommand(ws, i)) continue;   // an operand: the body is data
-      for (const x of (sg.bodies || []).concat(sg.here || [])) out.push({ text: x, foreign: false });
+      const odd = optioned(cmdOf(ws, i));                                                   // the shell itself may run elsewhere (spec 0060 §7.1)
+      if (c) { if (k < r.length) out.push({ text: r[k].t, foreign: false, odd }); continue; }
+      // extra: only a wrapper with options before the shell makes this body readable (`env -C o bash <<E`)
+      const cmd = cmdOf(ws, i); const extra = !atCommand(ws, i);
+      const wrapped = odd && cmd.some((x, j) => WRAPPERS.has(path.basename(x.t)) && atCommand(ws, i - cmd.length + j));
+      if ((r[k] && r[k].t !== "-" && r[k].t !== "/dev/stdin") || (extra && !wrapped)) continue;  // an operand: the body is data
+      for (const x of (sg.bodies || []).concat(sg.here || [])) out.push({ text: x, foreign: false, odd, extra });
     }
     return out;
   };
   const scripts = new Set(); let flatRead = 0; let level = 0;
-  // S-62: a script text read once at a level, with the same state, is not read again (its GH_* assignments are applied again);
-  // at most SCRIPT_CAP script reads per call, past that the call asks.
-  const readDone = new Map(); let reads = 0; const SCRIPT_CAP = 32;
+  // S-62: a script text read once at a level, with the same state, is not read again (its GH_* assignments and state marks are applied again);
+  // at most SCRIPT_CAP script reads per call, past that the call asks. The count goes by the state without the marks of spec 0060;
+  // a reading that key would not make (new marks, or an extra body and all inside it) is counted apart, under the same cap.
+  const readDone = new Map(); const seen = new Map(); let reads = 0; let again = 0; let inExtra = 0; const SCRIPT_CAP = 32;
   // The content of a substitution is judged at that point of the call, before the command it belongs to; a branch switch in it carries on.
   const judgeList = (segs, inText) => {
     for (const sg of segs) {
@@ -1995,21 +2086,31 @@ function bashBranch(ev) {
       if (!flatRead && level < 3) {
         for (const sc of scriptsOf(sg)) {
           scripts.add(sc.text);
-          const key = JSON.stringify([level, foreign > 0 || sc.foreign, st, ghAsg, sc.text]);
-          if (readDone.has(key)) { ghAsg = ghAsg.concat(readDone.get(key)); continue; }
-          if (reads >= SCRIPT_CAP) { envelope(READWHY); continue; }
-          reads++;
+          const extra = inExtra > 0 || !!sc.extra;
+          const base = JSON.stringify([level, foreign > 0 || sc.foreign, st.b, st.touched, ghAsg, sc.text]);
+          const key = JSON.stringify([base, extra, !!sc.odd, st.dirs, st.moved, st.ran]);
+          const apart = extra || seen.has(base);
+          let r = readDone.get(key);
+          if (!r && apart && again >= SCRIPT_CAP) { closed(READWHY); r = seen.get(base) || { asg: [], moved: false, ran: false }; }
+          if (r) { ghAsg = ghAsg.concat(r.asg); st.moved = st.moved || r.moved; st.ran = st.ran || r.ran; continue; }
+          if (!apart && reads >= SCRIPT_CAP) { envelope(READWHY); continue; }
+          if (apart) again++; else reads++;
           const keep = Object.assign({}, st); const g0 = ghAsg.length; level++; if (sc.foreign) foreign++;
+          if (sc.odd) st.dirs = null;
+          if (extra) inExtra++;
           judgeList(shLex(sc.text, true).segs, true);
-          level--; if (sc.foreign) foreign--; st = keep;
-          readDone.set(key, ghAsg.slice(g0));
+          if (extra) inExtra--;
+          level--; if (sc.foreign) foreign--; restore(keep);
+          r = { asg: ghAsg.slice(g0), moved: st.moved, ran: st.ran };
+          readDone.set(key, r); if (!extra) seen.set(base, r);
         }
       }
       judgeWords(sg, inText);
+      if (sg.words.some((x) => !x.mark)) st.ran = true;
       const first = sg.words.find((x) => !x.mark); ghAsg = ghAsg.concat(asgOf(sg.words, !!first && path.basename(first.t) === "export"));
     }
   };
-  const judgeText = (lx, inText) => { st = { b: null, touched: false }; ghAsg = []; judgeList(lx.segs, inText); };
+  const judgeText = (lx, inText) => { st = fresh(); ghAsg = []; judgeList(lx.segs, inText); };
   judgeText(lexed, false);
   const opened = lexed.arith ? shLex(full, true, false, false, true) : null;              // S-43: arithmetic is read once more with heredocs open
   if (opened) judgeText(opened, false);
