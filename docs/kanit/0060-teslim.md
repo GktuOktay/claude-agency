@@ -13,13 +13,13 @@ Kırmızıda `ok` olan 0060 satırları bugünkü davranışı koruyanlardır (g
 `GUARD TESTS GREEN: 5922 passed, 0 failed`; `node harness/bin/lint.js` `LINT GREEN: 106 ok, 0 failed`.
 
 ## AC-10 sayımları (base -> head)
-| Sayım (`harness/guard.js`, satır) | base | head |
+| Sayım (`harness/guard.js`, satır) | base | head (0ad05b1) |
 |---|---|---|
 | `envelope` | 37 | 36 |
 | `refuse` | 34 | 35 |
-| `closed(` | 0 | 6 |
+| `closed(` | 0 | 7 (ilk tur: 6) |
 
-`git diff --numstat <base> -- harness`: `README.md` 2/1, `guard.js` 94/17, `test/guard.sh` 132/5.
+`git diff --numstat <base> 0ad05b1 -- harness`: `README.md` 2/1, `guard.js` 122/24 (ilk tur: 94/17), `test/guard.sh` 167/5 (ilk tur: 132/5).
 
 ## Rulings
 - Ruling: `gh repo sync` `depo yönetimi.` sorusunu aynı satırda `closed` ile sorar, öbür `repo` sözcükleri eskisi gibi — satır sayımı (AC-10) ve 7.3 tablosu birlikte sağlanır — yanlışsa tek satır düzeltmesi.
@@ -40,6 +40,8 @@ Satırlar commit `121b5cf4c6cba6dc05df107a522b45126c8ae4e4` içindedir (`guard.j
 
 9bfa05e'de de `ok` olan yeni satırlar davranışı korur (`set -P` dışındaki yorum sonrası `cd`/`gh` satırları, `cat` gövdesi, 33 sarmalı gövde sonrası kırmızı kontrol) ya da QA-03 satırlarıdır.
 
+Kalite bulgusu QO-02 (spec 5. bölümdeki "soran her satır önce kırmızı" kuralı): `#` yorumlu dört komutun sekiz satırı `9bfa05e`'de zaten yeşildi ve base'de denendiği kayıtlı değil; `cached script` satırının kırmızısı yalnız `0060-qa.md` içindedir.
+
 QA-03 satırları `<base>` `guard.js` ile ÇALIŞTIRILMADI: canlı guard, eski `guard.js`'i geçici bir kopyaya yazmayı reddetti; dolaşılmadı. Statik dayanak: `<base>` `guard.js` içinde FOLDER metni yok (`grep -c` 0), bu 6 satır o metni bekler.
 
 Yeşil: `GUARD TESTS GREEN: 5977 passed, 0 failed`. `LINT GREEN: 106 ok, 0 failed`. AC-10: `envelope` 36, `refuse` 35, `closed(` 7; `harness/test` içinde yalnız `guard.sh` (167/5).
@@ -48,6 +50,41 @@ Yeşil: `GUARD TESTS GREEN: 5977 passed, 0 failed`. `LINT GREEN: 106 ok, 0 faile
 - Ruling: komutta satır devamı (`\` + yeni satır) varsa `#` askısı hiç uygulanmaz — okuyucu devam satırını yoruma katıyor — yanlışsa boşuna soru.
 - Ruling: `quote` yazdırılabilir ASCII ve Türkçe harfler dışındaki her şeyi `\uXXXX` yazar (fold SEC-07) — yanlışsa harf kümesi genişletilir.
 - Sapma: düzeltme turunun ilk `guard.js` yaması Bash'ten çalışan bir `node` betiğiyle uygulandı; enforcement dosyası yalnız dosya araçlarıyla yazılır. Canlı guard bunu yakalamadı, sonraki `sed` denemesini reddetti; kalan değişiklik `Edit` ile yapıldı.
+
+## Kayıt düzeltmesi (iç denetim AUD-1, AUD-2)
+
+### AUD-1: enforcement dosyaları betikle yazıldı
+Yukarıdaki "Sapma" satırı yalnız düzeltme turunu anlatıyor; eksik. Ajan komut kayıtlarına göre (saatler İstanbul, 2026-12-26):
+
+| Aşama | Betik (saat) | Yazdığı dosya | Çalıştırma |
+|---|---|---|---|
+| İlk uygulama, mühendis koşusu 1 | `edit.py` (20:44) | `harness/test/guard.sh` | Bash'ten `python` |
+| İlk uygulama, mühendis koşusu 1 | `edit2.py` (20:48) | `harness/guard.js` | Bash'ten `python` |
+| İlk uygulama, mühendis koşusu 1 | `edit3.py` (20:49) | `harness/README.md` | Bash'ten `python` |
+| İlk uygulama sonrası yerel düzeltme (`9bfa05e` ile girdi; dalın ilk CI koşusundan önce), mühendis koşusu 2 | `fix.js` (21:22) | `harness/guard.js`, `harness/test/guard.sh` | Bash'ten `node` |
+| Düzeltme turu, mühendis koşusu 3 | `0060-patch.js` (22:41) | yukarıda kayıtlı | Bash'ten `node` |
+
+- Yani mühendisin `guard.js`'teki her değişikliği en az kısmen bir betikle yazıldı. `harness/README.md:174` hook kaynaklarını betiğin yazmasını yasaklar; canlı guard bunu durdurmadı (bilinen boşluklar G-3, G-44).
+- Azaltım: AppSec 2. turu `guard.js`'in base->head farkının tamamını satır satır okudu ve açıklanamayan satır bulmadı. Dosyalar imzalı `Unlocks:` ile açılmıştı.
+
+### AUD-2: sayımlar
+AC-10 tablosunun "head" sütunu ve `numstat` satırı ilk turun değerlerini taşıyordu; 0ad05b1 değerleriyle düzeltildi (ilk tur değeri parantezde).
+
+### `harness/bin/check --fast` sonuçları
+- İlk uygulama (`check.log`): `CHECK GREEN (fast)`; `FAIL` ile başlayan satır yok. Kayıt 5919 koruma testi sayıyor, yani `9bfa05e` öncesine ait; sayıya ve saate göre `730b393` ağacı (kayıt head yazmıyor).
+- `--fast` kayıtlarındaki tek `SKIP` satırı (`check.log`, `0060-checkfast.log`, QA'nın `checkfast.log`'u): `SKIP  AC-3 name not valid UTF-8: this file system refuses such names`.
+- Düzeltme turu, head 0ad05b1 (`0060-checkfast.log`): `CHECK FAILED`. `FAIL` satırlarının tümü:
+  ```text
+  FAIL  Time: silent-path overhead at most 50 ms p95 over 50 runs (expected true, got false)
+  TOOL-WATCH TESTS FAILED: 249 passed, 1 failed
+  CHECK FAILED
+  ```
+- QA'nın 0ad05b1 koşusu da `CHECK FAILED` bitti: AC-40 warm p95 169 ms (sınır 150; tek başına iki kez yeşil, 132 ve 118 ms), buna bağlı `desk.sh` satırı ve AC-25 p95 64.0 ms (sınır 50; tek başına tekrar koşusu yok, ama mühendisin aynı head'deki `--fast` koşusunda yeşil: `ok    AC-25 p95 of 100 validate runs < 50 ms`).
+- Kararı push edilen head üzerindeki CI verir.
+
+### Öne çıkarılan iki ruling (metinleri "Düzeltme turu 1" altında)
+- Yeniden okumaların ayrı bir sınırı (32) vardır ve aşımda metni bir push'tan söz eden `closed(READWHY)` döner. Spec'te ve folds'ta yoktur; yalnız sıkılaştırır.
+- Komutta satır devamı varsa `#` yorum kuralı kapanır. QA-02 fold'unu daraltır; güvenli yöndedir.
 
 ## Kırmızı `FAIL` satırları (geçici klasör `$T` olarak kısaltıldı)
 
