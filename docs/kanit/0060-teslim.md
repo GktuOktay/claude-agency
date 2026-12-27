@@ -86,6 +86,38 @@ AC-10 tablosunun "head" sütunu ve `numstat` satırı ilk turun değerlerini ta�
 - Yeniden okumaların ayrı bir sınırı (32) vardır ve aşımda metni bir push'tan söz eden `closed(READWHY)` döner. Spec'te ve folds'ta yoktur; yalnız sıkılaştırır.
 - Komutta satır devamı varsa `#` yorum kuralı kapanır. QA-02 fold'unu daraltır; güvenli yöndedir.
 
+## Düzeltme turu 3 (performans; CEO onayı 2026-12-27)
+
+Head (kod): `ddc0d92f4c9763b1993f851e946757533701a129` (taban `648ca799`). Yalnız `harness/guard.js`, `Edit` aracıyla.
+
+**Sorun:** dev CI iki kez kırmızı (52108127018, 52108088024); satır `0045 64 KB within 2 s: ls | xargs  --a x ` (`guard.sh`). Sınır ve testler değişmedi.
+
+**Neden (`node --cpu-prof` ile ölçüldü):** `commented(ws, i)` her sözcükte bütün komutta satır devamı regex'ini çalıştırıyor (`xargs` 179 ms, `cd a;` 267 ms, `find` 143 ms) ve `ws.slice(0, i).some` ile karesel büyüyordu. `cd a;` için ayrıca `follow`, klasör listesi zaten bilinmezken de her `cd`'de `realpathSync` çağırıyordu (profilde 105 ms).
+
+**Düzeltme:** satır devamı sınaması çağrı başına bir kez; ilk `#` sözcüğü segment başına bir kez; `follow`, liste bilinmiyorsa ya da klasör göreliyse `realpathSync` çağırmadan `dirs = null` yazar. Karar, gerekçe metni ve durum aynıdır.
+
+Medyan (5 koşu, ms):
+
+| Girdi | 9bfa05e | önce (648ca799) | sonra (ddc0d92) | sonra / 9bfa05e |
+|---|---|---|---|---|
+| `ls \| xargs ` + `--a x ` x 10900 + `node` | 160 | 584 | 173 | 1,08 |
+| `cd a;` x 13000 | 373 | 747 | 354 | 0,95 |
+| `find . ` + `-exec a ` x 8100 | 118 | 351 | 106 | 0,90 |
+
+Ölçülen dört girdide (üçü ve `command ` x 8100 + `gh`) çıkış kodu ve çıktı 9bfa05e ile aynı.
+
+Komutlar (betik oturumun geçici klasöründedir; `prof` profil alır):
+```text
+node <scratchpad>/perf60/head.js prof
+node <scratchpad>/perf60/head.js
+bash harness/test/guard.sh
+harness/bin/check --fast
+```
+
+Sonuç (çalışma ağacı = ddc0d92'nin `guard.js`'i): `GUARD TESTS GREEN: 5977 passed, 0 failed`, `FAIL`/`SKIP` satırı yok. `CHECK GREEN (fast)`; `FAIL` yok, tek `SKIP`: `SKIP  AC-3 name not valid UTF-8: this file system refuses such names`.
+
+Açık (bu turda dokunulmadı): `gh` sözcüğünde `command -v` sınaması çok sayıda `command` sözcüğüyle karesel kalıyor (`command ` x 8100 + `gh`: 427 ms, 9bfa05e 410 ms; sınır 2 s).
+
 ## Kırmızı `FAIL` satırları (geçici klasör `$T` olarak kısaltıldı)
 
 ```text
