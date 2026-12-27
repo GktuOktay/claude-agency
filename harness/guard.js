@@ -217,7 +217,11 @@ const deny = (why) => { process.stderr.write("BLOCKED by company guard: " + why 
 
 // ---- spec 0004 T-6: the Bash branch (§7.4, §7.5, §7.7, §7.8) ---------------------------------
 // Text taken from the event or from a spec appears in a reason as a JSON string literal, cut to 200 characters (§7.8).
-const quote = (s) => { const q = JSON.stringify(String(s)); return q.length > 200 ? q.slice(0, 199) + "…" : q; };
+const quote = (s) => {
+  // spec 0060 SEC-07: outside printable ASCII only Turkish letters stay as they are
+  const q = JSON.stringify(String(s)).replace(/[^\x20-\x7eçğıİöşüÇĞÖŞÜâîûÂÎÛ]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  return q.length > 200 ? q.slice(0, 199) + "…" : q;
+};
 // Modes proven to show a hook dialog (§7.7). Without the policy module only the two modes the signed spec names remain.
 const ASK_MODES = policy && Array.isArray(policy.ASK_MODES) ? policy.ASK_MODES : ["default", "plan"];
 const HEREDOC = /<<-?\s*['"]?(\w+)['"]?[\s\S]*?\n\s*\1(?=\s|$)/g;                           // the expression of strip()
@@ -660,7 +664,7 @@ function shLex(src, comments, flat, ext, docsOpen) {
         let e = s.indexOf("\n", i); if (e < 0) e = s.length; cEnd = e;
         const body = s.slice(i, e);
         if (comments && /['"`\\$()<>]/.test(body)) { alt = true; s = s.slice(0, i) + body.replace(/['"`\\$()<>]/g, " ") + s.slice(e); }
-        mark("end");
+        mark("end"); seg.words[seg.words.length - 1].hash = true;          // a comment, up to the end of the segment
       } else if ((c === "<" || c === ">" || c === "&") && !(n === "(" && c !== "&")) {
         if (c === "<" && n === "<" && s[i + 2] !== "<") {
           const shift = arBase !== null;                                                   // S-35
@@ -1961,23 +1965,28 @@ function bashBranch(ev) {
   const gitWord = (ws, i) => { const w = ws[i]; return !w.mark && path.basename(w.t) === "git" && !isAssign(w) && (!w.q || atCommand(ws, i)); };
   // the words of the command the word at i belongs to, up to that word
   const cmdOf = (ws, i) => { let k = i; while (k > 0 && !ws[k - 1].mark) k--; return ws.slice(k, i); };
-  const optioned = (ws) => ws.some((x) => x.t.startsWith("-") || /^GIT_\w*=/.test(x.t));
+  const GIT_SET = /^GIT_\w*\+?=/; const DECLARES = new Set(["export", "declare", "typeset", "readonly"]);
+  const optioned = (ws) => ws.some((x) => x.t.startsWith("-") || GIT_SET.test(x.t));
+  // after a `#` mark the words are a comment for the folder list and the name test; not with a line continuation, which the lexer joins
+  const commented = (ws, i) => !/\\\r?\n/.test(full) && ws.slice(0, i).some((x) => x.hash);
   // spec 0060 §7.1: what the word at i does to the folders of the commands after it
   const follow = (ws, i) => {
     const w = ws[i];
-    if (/^GIT_\w*=/.test(w.t) && (atCommand(ws, i) || cmdOf(ws, i).some((x) => x.t === "export"))) st.dirs = null;
+    if (GIT_SET.test(w.t) && (atCommand(ws, i) || cmdOf(ws, i).some((x) => DECLARES.has(x.t)))) st.dirs = null;
     if (!["cd", "chdir", "pushd", "popd"].includes(w.t) || !atCommand(ws, i)) return;
     let e = i + 1; while (ws[e] && !ws[e].mark) e++;
     const to = ws[i + 1];
     const dir = e === i + 2 && litWord(to) ? expand({ text: to.t, quoted: !to.tilde }) : "";
-    if (st.dirs) st.dirs = path.isAbsolute(dir) ? st.dirs.concat(dir) : null;
+    // both readings of `link/..`: the folder the kernel finds (`set -P`, `git`) and the one the shell's `cd` goes to
+    let phys = dir; try { phys = fs.realpathSync.native(dir); } catch { /* not there: `git` fails in it, so it is held */ }
+    if (st.dirs) st.dirs = path.isAbsolute(dir) ? [...new Set(st.dirs.concat(phys, path.resolve(dir)))] : null;
   };
   const judgeWords = (sg, inText) => {
     const ws = sg.words;
     const fe = ws.map((x, k) => (gitWord(ws, k) ? foreachAt(ws, k) : -1)).filter((f) => f >= 0);
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i]; const b = w.mark ? "" : path.basename(w.t);
-      if (!flatRead && !w.mark) follow(ws, i);
+      if (!flatRead && !w.mark && !commented(ws, i)) follow(ws, i);
       if ((b !== "git" && b !== "gh") || w.t.startsWith("-") || isAssign(w) || (w.q && path.basename(w.blank) !== b && !atCommand(ws, i))) continue;
       const pre = ws.slice(0, i).filter((x) => !x.mark); const after = ws.slice(i + 1); const end = after.findIndex((x) => x.mark === "end");
       const own = end < 0 ? after : after.slice(0, end);
@@ -1985,7 +1994,7 @@ function bashBranch(ev) {
         const before = cmdOf(ws, i);
         ghAt = { opt: !flatRead && optioned(before), ran: st.ran || ws.slice(0, i).some((x) => x.mark === "end") };
         const looksUp = before.some((x, k) => path.basename(x.t) === "command" && before.slice(k + 1).some((y) => /^-[vV]$/.test(y.t)));
-        if (!flatRead && !looksUp && atCommand(ws, i)) ghName(own.filter((x) => !x.mark));
+        if (!flatRead && !looksUp && !commented(ws, i) && atCommand(ws, i)) ghName(own.filter((x) => !x.mark));
       }
       const run = (list) => {
         const a = list.filter((x) => !x.mark);
@@ -2045,15 +2054,19 @@ function bashBranch(ev) {
       }
       const odd = optioned(cmdOf(ws, i));                                                   // the shell itself may run elsewhere (spec 0060 §7.1)
       if (c) { if (k < r.length) out.push({ text: r[k].t, foreign: false, odd }); continue; }
-      if ((r[k] && r[k].t !== "-" && r[k].t !== "/dev/stdin") || !atCommand(ws, i)) continue;   // an operand: the body is data
-      for (const x of (sg.bodies || []).concat(sg.here || [])) out.push({ text: x, foreign: false, odd });
+      // extra: only a wrapper with options before the shell makes this body readable (`env -C o bash <<E`)
+      const cmd = cmdOf(ws, i); const extra = !atCommand(ws, i);
+      const wrapped = odd && cmd.some((x, j) => WRAPPERS.has(path.basename(x.t)) && atCommand(ws, i - cmd.length + j));
+      if ((r[k] && r[k].t !== "-" && r[k].t !== "/dev/stdin") || (extra && !wrapped)) continue;  // an operand: the body is data
+      for (const x of (sg.bodies || []).concat(sg.here || [])) out.push({ text: x, foreign: false, odd, extra });
     }
     return out;
   };
   const scripts = new Set(); let flatRead = 0; let level = 0;
   // S-62: a script text read once at a level, with the same state, is not read again (its GH_* assignments and state marks are applied again);
-  // at most SCRIPT_CAP script reads per call, past that the call asks.
-  const readDone = new Map(); let reads = 0; const SCRIPT_CAP = 32;
+  // at most SCRIPT_CAP script reads per call, past that the call asks. The count goes by the state without the marks of spec 0060;
+  // a reading that key would not make (new marks, or an extra body and all inside it) is counted apart, under the same cap.
+  const readDone = new Map(); const seen = new Map(); let reads = 0; let again = 0; let inExtra = 0; const SCRIPT_CAP = 32;
   // The content of a substitution is judged at that point of the call, before the command it belongs to; a branch switch in it carries on.
   const judgeList = (segs, inText) => {
     for (const sg of segs) {
@@ -2070,15 +2083,23 @@ function bashBranch(ev) {
       if (!flatRead && level < 3) {
         for (const sc of scriptsOf(sg)) {
           scripts.add(sc.text);
-          const key = JSON.stringify([level, foreign > 0 || sc.foreign, !!sc.odd, st, ghAsg, sc.text]);
-          if (readDone.has(key)) { const r = readDone.get(key); ghAsg = ghAsg.concat(r.asg); st.moved = st.moved || r.moved; st.ran = st.ran || r.ran; continue; }
-          if (reads >= SCRIPT_CAP) { envelope(READWHY); continue; }
-          reads++;
+          const extra = inExtra > 0 || !!sc.extra;
+          const base = JSON.stringify([level, foreign > 0 || sc.foreign, st.b, st.touched, ghAsg, sc.text]);
+          const key = JSON.stringify([base, extra, !!sc.odd, st.dirs, st.moved, st.ran]);
+          const apart = extra || seen.has(base);
+          let r = readDone.get(key);
+          if (!r && apart && again >= SCRIPT_CAP) { closed(READWHY); r = seen.get(base) || { asg: [], moved: false, ran: false }; }
+          if (r) { ghAsg = ghAsg.concat(r.asg); st.moved = st.moved || r.moved; st.ran = st.ran || r.ran; continue; }
+          if (!apart && reads >= SCRIPT_CAP) { envelope(READWHY); continue; }
+          if (apart) again++; else reads++;
           const keep = Object.assign({}, st); const g0 = ghAsg.length; level++; if (sc.foreign) foreign++;
           if (sc.odd) st.dirs = null;
+          if (extra) inExtra++;
           judgeList(shLex(sc.text, true).segs, true);
+          if (extra) inExtra--;
           level--; if (sc.foreign) foreign--; restore(keep);
-          readDone.set(key, { asg: ghAsg.slice(g0), moved: st.moved, ran: st.ran });
+          r = { asg: ghAsg.slice(g0), moved: st.moved, ran: st.ran };
+          readDone.set(key, r); if (!extra) seen.set(base, r);
         }
       }
       judgeWords(sg, inText);

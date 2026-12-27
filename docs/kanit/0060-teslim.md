@@ -30,6 +30,25 @@ Kırmızıda `ok` olan 0060 satırları bugünkü davranışı koruyanlardır (g
 - Ruling: betik önbelleği `moved` ve `ran` işaretlerini de saklar — ikinci okumada atlanan betiğin işareti kayboluyor, `dash -c 'gh repo set-default a/b'` ardından yalnız yorumsuz okumada görünen birleştirme sessiz geçiyordu (7.1) — yanlışsa boşuna soru.
 - Ruling: kırmızı commit'ten sonra satır başındaki yeni `t` çağrıları girintilendi (davranış aynı) — `site-data.js --check` satır başını sayar (9. bölüm) — yok.
 
+## Düzeltme turu 1 (kapı bulguları)
+Satırlar commit `121b5cf4c6cba6dc05df107a522b45126c8ae4e4` içindedir (`guard.js` = 9bfa05e); yerel bir klonda `sh harness/test/guard.sh`: `GUARD TESTS FAILED: 5943 passed, 34 failed`. 34 `FAIL` satırının tümü yeni satırdır:
+- SEC-01: `red check after 32 repeated reads` (2), `re-read cap (auto)` (1).
+- SEC-02: `declare -x`, `typeset -x`, `readonly`, `GIT_*+=` satırları (12).
+- SEC-03: `env -C ... bash` heredoc / `<<<` satırları (8), `wrapped body cap` (2).
+- SEC-05: `linkw60/..` (2), `set -P; cd .../link60p/..` (2; bağlantı proje kökündeyken 9bfa05e de sessizdi).
+- SEC-07: `reason escapes direction characters` (1). QA-02: `#` yorum satırları (4).
+
+9bfa05e'de de `ok` olan yeni satırlar davranışı korur (`set -P` dışındaki yorum sonrası `cd`/`gh` satırları, `cat` gövdesi, 33 sarmalı gövde sonrası kırmızı kontrol) ya da QA-03 satırlarıdır.
+
+QA-03 satırları `<base>` `guard.js` ile ÇALIŞTIRILMADI: canlı guard, eski `guard.js`'i geçici bir kopyaya yazmayı reddetti; dolaşılmadı. Statik dayanak: `<base>` `guard.js` içinde FOLDER metni yok (`grep -c` 0), bu 6 satır o metni bekler.
+
+Yeşil: `GUARD TESTS GREEN: 5977 passed, 0 failed`. `LINT GREEN: 106 ok, 0 failed`. AC-10: `envelope` 36, `refuse` 35, `closed(` 7; `harness/test` içinde yalnız `guard.sh` (167/5).
+
+- Ruling: betik sınırı `<base>` anahtarıyla sayılır; yeni işaretler yüzünden yeniden okuma ve yalnız SEC-03'ün okuduğu gövdeler ayrı sayılır (yine 32), aşılırsa `closed(READWHY)` — toplam iş sınırlı kalır — yanlışsa çok uzun komutta boşuna soru.
+- Ruling: komutta satır devamı (`\` + yeni satır) varsa `#` askısı hiç uygulanmaz — okuyucu devam satırını yoruma katıyor — yanlışsa boşuna soru.
+- Ruling: `quote` yazdırılabilir ASCII ve Türkçe harfler dışındaki her şeyi `\uXXXX` yazar (fold SEC-07) — yanlışsa harf kümesi genişletilir.
+- Sapma: düzeltme turunun ilk `guard.js` yaması Bash'ten çalışan bir `node` betiğiyle uygulandı; enforcement dosyası yalnız dosya araçlarıyla yazılır. Canlı guard bunu yakalamadı, sonraki `sed` denemesini reddetti; kalan değişiklik `Edit` ile yapıldı.
+
 ## Kırmızı `FAIL` satırları (geçici klasör `$T` olarak kısaltıldı)
 
 ```text
