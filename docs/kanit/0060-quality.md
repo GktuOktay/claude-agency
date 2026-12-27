@@ -1,14 +1,16 @@
-# 0060 kalite ve uyum raporu, tur 1
+# 0060 kalite ve uyum raporu, tur 1 ve tur 2
 
 ```
 Spec: 0060
 Gate: quality-office
-Round: 1
-Head: 0ad05b10a5b0c9c088ab7b0a6d1486238a6dd43a
+Round: 2
+Head: 65366e3b10527777d0f16abd7bddb99bb57fb2e9
 Verdict: pass
-Open findings: 15 (6 LOW, 9 INFO; 9'u kapılardan ve kabul kaydında, 6'sı bu rapordan, hepsi INFO)
-Result: TRACE COMPLETE; istisna: REQ-7 kısmen, AC-14 CI bekliyor. COMPLIANCE READY
+Open findings: 15 (8 LOW, 7 INFO; 10'u kapılardan, 5'i bu rapordan: QO-07 LOW, QO-01, QO-05, QO-06, QO-08 INFO)
+Result: TRACE COMPLETE; istisna: REQ-7 kısmen, AC-14 CI bekliyor. COMPLIANCE READY. CHECK_PENDING: 65366e3b10527777d0f16abd7bddb99bb57fb2e9
 ```
+
+**Güncel bölüm en sondaki "Tur 2"dir.** Aşağıdaki 1-6. bölümler tur 1'e aittir (head `0ad05b1`) ve değiştirilmedi. 5. bölümdeki PR metni geçersizdir; yerine Tur 2'deki metin kullanılır.
 
 - Lane 3. Base: `c8c7e738ce03b5284371419b80ddba63b671135b`. Tarih: 2026-12-27.
 - Okunan: imzalı spec, `0060-teslim.md` ve `0060-folds.md` (commit edilmemiş son hâlleri), QA, AppSec ve denetim raporları, base'den head'e `harness/` farkı, dört koşu kaydı.
@@ -153,3 +155,123 @@ Kapılardan açık kalan ve burada yeniden değerlendirilmeyenler: LOW SEC-04, S
 - README G-45 metninin spec ile birebir karşılaştırması QA'dan alındı.
 - Ana kopyadaki izlenmeyen dosyaların içeriği karşılaştırılmadı.
 - Araç bütçesi uyarısı bir komutu (teslim kaydının commit edilmemiş farkı) durdurdu; tekrarlamadım, dosyanın son hâlini zaten okumuştum. Başka ret olmadı.
+
+## Tur 2 (2026-12-27): performans düzeltmesi
+
+Head: `65366e3b10527777d0f16abd7bddb99bb57fb2e9`. Kapsam: `0ad05b1..65366e3` farkının `harness/` kısmı (yalnız `guard.js`, +7/-4) ve beş belgenin commit edilmemiş son hâli. Süit koşulmadı; koşu kayıtlarını okudum.
+
+**Sonuç**
+- İzlenebilirlik bu head'de de tam. REQ-7 hâlâ kısmen karşılanmıyor (SEC-08), AC-14 CI'ı bekliyor.
+- CI, belge commit'inden sonraki head'de yeşil olunca `dev` ve `test` için engel yok.
+- `main` kararı CEO'nundur. QA-09 henüz kabul edilmedi.
+- Yeni: QO-07 (LOW). QA-09'un "8-9 kat" oranı kayıtlardaki ölçümlerle tutarlı değil.
+
+### 1. Kanıtı değişen satırlar
+
+`guard.js` değiştiği için süite dayanan her satırın kanıtı yenilendi. Ölçüt, test ve durum değişmedi.
+
+| Satır | Bu head'deki kanıt | Durum |
+|---|---|---|
+| Süite dayananlar (REQ-1 - REQ-12) | QA kaydı: `GUARD TESTS GREEN: 5977 passed, 0 failed` (kendim okudum) | Tur 1'deki durumlar geçerli |
+| REQ-7 | QA 24.782 koşu, AppSec 23.196 girdi: `0ad05b1`'e göre karar farkı 0 | **KISMEN KARŞILANMADI**, SEC-08 aynen duruyor |
+| AC-10 | Farkı okudum: sayılan `envelope`, `refuse`, `closed(` satırlarına dokunmuyor. Base'e göre `guard.js` artık 125/24; `guard.sh` 167/5 aynı | KANITLI |
+| AC-11 | Beş bozma vakası aynı kayıtta `ok` | KANITLI |
+| AC-13 | README değişmedi (2/1). Mühendisin kaydı: `LINT GREEN: 106 ok, 0 failed`. Kayıt head yazmıyor | KANITLI, bu kayıtla |
+| AC-14 | Dosya listesi izinli yollarda; `harness/` altında `D` yok, iş akışı dosyası yok. CI bu head'de koşmadı | Kapsam KANITLI, CI **KANITSIZ** |
+
+- **CI'ın kırmızı satırı** (`ls | xargs  --a x `) QA kaydında `ok`. CI'daki süresi bilinmiyor.
+- **CI toplamı yerelden küçüktür, bu normaldir.** PR 174'te 5560, yerelde 5977. Aradaki 417 fark 0059'da da vardı (5178 / 5595). İki tarafta da artış 382, yani 0060'ın eklediği testlerin CI'da eksildiğini gösteren bir şey yok. Farkın büyük olasılıkla macOS'a özgü satırlardan geldiğini düşünüyorum, tek tek doğrulamadım.
+
+### 2. Belgeler uyuşuyor mu?
+
+**Uyuşan:** beş belge de bu head'i adlandırır. HIGH+ ve MEDIUM 0. QA, AppSec ve fold kaydı 10 açık bulgu sayar (7 LOW, 3 INFO). Denetimin 11'i buna AUD-3'ü ekler. QA-09 her yerde LOW; AppSec ve fold kaydı kabul edilmediğini, denetim ve teslim kaydı kararın CEO'da olduğunu yazar.
+
+**Bilinen iki eski metin.** Bu tablo ile birlikte yeterince açık:
+
+| Eski metin | Geçerli olan |
+|---|---|
+| Denetim tur 2, bölüm 5 ve 7: AppSec QA-09'u derecelendirmedi | AppSec sonradan LOW verdi ("Tur 3 eki"); denetimin 2. önerisi yerine geldi |
+| AppSec "Tur 3", SEC-10: 600 s'ye ancak yüzlerce KB ile varılır | `command gh ` için yanlış; aynı raporun eki düzeltiyor (yaklaşık 65 KB) |
+
+**Bilinmeyen iki sorun:**
+
+**QO-07 (LOW): base süreleri çelişiyor, bu yüzden "8-9 kat" dayanaksız.** Aynı biçim (sözcüğün art arda tekrarı), aynı sürüm (base):
+
+| Girdi | Bir ölçüm | Öbür ölçüm |
+|---|---|---|
+| `git ` | 31 KB, 9.954 ms (AppSec, SEC-10 tablosu) | 64 KB, 3,9 s (AppSec eki) |
+| `gh ` | 23 KB, 11 s (AppSec, SEC-10) ve 65 KB, 30 s'de bitmedi (QA) | 48 KB, 4,4 s (AppSec eki) |
+
+- İki kat uzun girdi daha kısa sürmüş görünüyor. Neden yazılmamış; ölçüm ortamı ya da makine yükü olabilir.
+- "8-9 kat" yalnız ekteki ölçümlerin alt ucudur. Ekin kendi aralığı (550-900 KB / 65-68 KB) 8 ile 14 kat verir. Öbür ölçümlerden, ekin büyüme hızlarıyla, base için yaklaşık 210-240 KB, yani 3-4 kat çıkar. Bunlar benim hesabımdır.
+- Önem değişmez: teslim var olan bir yolu kısaltıyor, yeni yol açmıyor. Bu head'deki 65 KB tahmini QA ve AppSec ölçümleriyle tutarlı.
+- En küçük düzeltme: CEO metninde tek oran yerine aralık yazmak (aşağıda yapıldı) ve takip spec'inde aynı ortamda yeniden ölçmek. Kod değişmez.
+
+**QO-08 (INFO): teslim kaydında üç küçük kayıt sorunu.**
+- `0060-teslim.md:119` ve `:121`: `command ` x 8100 + `gh` için "küp hızında" diyor. Kod okumasına göre tek `gh` ile büyüme kareseldir; küp, tekrarlanan `command gh ` içindir (QA-09). 75 ve 432 ms değerleri ilk girdiye aittir.
+- `:121` "2. düzeltme turu" diyor, ama aynı dosyada o turun başlığı "Düzeltme turu 1"dir. Kastedilen `0ad05b1`.
+- AC-10 bölümündeki `guard.js` 122/24 değeri `0ad05b1` içindir; bu head'de 125/24.
+
+**Önceki bulgular:**
+
+| Bulgu | Durum |
+|---|---|
+| AUD-1, AUD-2 | Kapandı (denetim tur 2) |
+| AUD-3 | Kapandı: önerilen metin `0060-teslim.md:121`'de. İki ifade kusuru QO-08'de |
+| QO-02, QO-03 | Kapandı: `0060-teslim.md:43`, `:64`, `:74-75`, `:82` |
+| QO-04 | Kapandı: aşağıdaki metin eski taslağın yerine geçer |
+| QO-01, QO-05 | Açık, sonraki guard spec'inin girdisi |
+| QO-06 | Açık, `main` sonrası iş |
+
+### 3. Tur 1'e düzeltme (QO-03)
+
+Tur 1'deki "dal itilmedi" sözü geçerli değildir. Dal itildi ve PR 174'ün CI koşusu (52107284852) `4b4bd64` üzerinde yeşil bitti; kaydında `CHECK GREEN (full)` satırını okudum. Koşu 2026-12-27 15:17'de (İstanbul) başladı. Teslim `648ca79` ile `dev`'e girdi ve o zamandan beri oradadır.
+
+Bu yeşil koşu bugünkü head için kanıt değildir: süre satırı sınıra çok yakın geçti, ardından `dev`'de iki kez kırmızı oldu.
+
+### 4. Uyum kontrolü
+
+**Değişiklik yok: COMPLIANCE READY.** Yeni `require`, paket ya da lisans yok. Kişisel veri toplanmıyor. Belge farklarında anahtar, parola, e-posta, kullanıcı adı ya da mutlak ev yolu görmedim (okuyarak; desen taraması koşmadım). AppSec bu head'de geçti, HIGH ve MEDIUM 0.
+
+### 5. `main` kararı için PR gövdesi (tur 1'deki 5. bölümün yerine geçer)
+
+> **0060, `main` onayı.** Birleştirme kapısı artık klasörü ya da hedefi belirsiz birleştirmeyi, `gh` takma adı tanımını, tanınmayan `gh` komutunu, `gh repo sync` ve `gh pr update-branch` komutlarını tutuyor: `default` kipinde sorar, `auto` kipinde reddeder. CI durumu okunamayan birleştirme de `auto`'da artık ret.
+>
+> **Senden iki karar bekleniyor:** birleştirme onayı ve QA-09'un risk olarak kabulü. Test dosyasında eski satırlar değiştiği için bu PR otomatik birleşemez.
+>
+> **Değişen testler.** `harness/test/guard.sh` içinde beş eski satır değişti ya da taşındı. Beşinde de yalnız `auto` beklentisi sorudan redde sıkılaştı. Gevşetilen test yok.
+>
+> **Tutulmayan söz (SEC-08, LOW, 2026-12-27'de kabul ettin).** İmzaladığın "hiçbir karar zayıflamaz" sözü (REQ-7) kısmen karşılanmadı. İki seyrek biçimde, kontrolü kırmızı bir PR için eskiden ret olan karar `auto`'da da soruya dönüyor:
+> - `env -C O bash <<< 'export GH_HOST=h.example'; gh pr merge 5`
+> - `env -u A bash <<< 'export GH_REPO=$x'; gh pr merge 5` (`sudo -u x` ile de)
+>
+> `auto`'da sorunun komutu durdurduğu kanıtlı değil; yani kırmızı bir PR sen görmeden birleşebilir. Üçüncü bir biçim (34 tekrar) `auto`'da ret kalıyor.
+>
+> **Yeni ve kabul bekleyen (QA-09, LOW).** Çok sayıda `command gh ` tekrarı guard'ı aşırı yavaşlatıyor: 15 KB'lık komut 8,4 s sürüyor, eski `main`'de 0,14 s.
+> - Neden önemli: belgeye göre guard 600 s'de bitmezse durdurulur ve komut denetimsiz geçer. Bu, belgenin özetinden okundu; bu makinede denenmedi.
+> - 600 s'ye bu sürümde yaklaşık 65 KB ile varılır. Bu bir tahmindir, koşulmadı.
+> - Eski `main`'de de böyle bir yol vardı, ama daha uzun komut isterdi. AppSec bu sürümün yolu 8-9 kat kısalttığını hesapladı; kayıtlardaki ölçümler çeliştiği için gerçek oran yaklaşık 3 ile 14 kat arasında olabilir.
+> - Neden LOW: tek komutta yaklaşık 6.000 anlamsız tekrar gerekir, kazayla yazılmaz. Olağan uzun komutlar hızlı (63 KB, 0,1 s).
+>
+> **Kabul ettiğin öbür beş LOW.** SEC-04: README G-45 her sessiz yolu saymıyor. SEC-11: `local -x GIT_DIR=` ve `A+=1 cd O` sessiz. QA-06: yorum olmayan bir `#` yorum sayılabiliyor. QA-02 kalanı: ayraç içeren yorumda yanlış alarm. QA-07: yorum kuralının iki sınırı testsiz. Hiçbiri eski `main`'e göre kararı zayıflatmıyor. SEC-08 ile altısı da sonraki guard spec'ine gidiyor.
+>
+> **Süreç sapmaları.** İlk iki turda `guard.js`, `guard.sh` ve README kısmen betikle yazıldı; `harness/README.md` bunu yasaklıyor. AppSec `guard.js` farkının tamamını okudu, açıklanamayan satır bulmadı. Ayrıca süre artışını bir kapı önceden gördü ama INFO saydı; `dev` CI'ı iki kez kırmızı olunca senin onayınla dar bir üçüncü tur yapıldı.
+>
+> **Spec'te olmayan iki karar.** Yeniden okumaların ayrı bir 32 sınırı var; ret metni yanıltıcı biçimde push'tan söz edebilir. Komutta satır devamı varsa `#` kuralı çalışmaz. İkisi de yalnız sıkılaştırır.
+>
+> **Kanıt.** Yerelde `guard.sh` 5977 geçti, 0 kaldı; `check --fast` yeşil. CI: `<PR head sha>` üzerinde `<sonuç ve koşu no>`. Kapılar 65366e3b10527777d0f16abd7bddb99bb57fb2e9 üzerinde çalıştı; sonrasında yalnız `docs/kanit/0060-*` değişti.
+>
+> **Bedeli.** Göreli `cd` sonrası birleştirme ve listede olmayan `gh` komutları `auto`'da boşuna reddedilebilir.
+>
+> **Geri alma.** Birleştirme commit'i yeni bir PR ile geri alınır (revert); veri etkilenmez. Test satırlarını değiştirdiği için o PR da sana gelir. Denenmedi.
+>
+> **Öneri:** CI bu PR'ın head'inde yeşilse birleştirmeyi onayla ve QA-09'u kabul et. Sıradaki guard spec'i yavaşlığı düzeltsin ve guard'a, dolunca reddeden ya da soran bir süre sınırı koysun. Kabul etmezsen önce ayrı bir düzeltme turu gerekir.
+
+Birleştirme gövdesi: `Delivers: 0060`. "Sonrasında yalnız `docs/kanit/0060-*` değişti" cümlesi ve CI alanı, son head'de doğrulanmadan yazılmamalı. PR başka bir spec'in commit'ini de taşıyorsa metin ve gövde ona göre değişmeli.
+
+### 6. Koşulmayan ya da kanıtlanmayan (tur 2)
+
+- `CHECK_PENDING: 65366e3b10527777d0f16abd7bddb99bb57fb2e9`. Belge commit'i head'i değiştirecek; CI o head'de okunmalı.
+- Süit, lint, süre ölçümü ve 600 s davranışı burada denenmedi. QO-07'deki çelişkinin nedenini bulmadım.
+- CEO'nun kabulünü ve üçüncü tur onayını görev metninden ve fold kaydından aldım. PR 174'ün koşu numarası da görev metnindendir.
+- Araç bütçesi uyarısı bir sayımı durdurdu (CI kaydındaki 0060 satırlarının sayısı); tekrarlamadım, yerine toplamları karşılaştırdım.
