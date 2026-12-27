@@ -1968,7 +1968,8 @@ function bashBranch(ev) {
   const GIT_SET = /^GIT_\w*\+?=/; const DECLARES = new Set(["export", "declare", "typeset", "readonly"]);
   const optioned = (ws) => ws.some((x) => x.t.startsWith("-") || GIT_SET.test(x.t));
   // after a `#` mark the words are a comment for the folder list and the name test; not with a line continuation, which the lexer joins
-  const commented = (ws, i) => !/\\\r?\n/.test(full) && ws.slice(0, i).some((x) => x.hash);
+  const joined = /\\\r?\n/.test(full);
+  const hashAt = (ws) => { const k = joined ? -1 : ws.findIndex((x) => x.hash); return k < 0 ? ws.length : k; };   // once per segment
   // spec 0060 §7.1: what the word at i does to the folders of the commands after it
   const follow = (ws, i) => {
     const w = ws[i];
@@ -1978,15 +1979,17 @@ function bashBranch(ev) {
     const to = ws[i + 1];
     const dir = e === i + 2 && litWord(to) ? expand({ text: to.t, quoted: !to.tilde }) : "";
     // both readings of `link/..`: the folder the kernel finds (`set -P`, `git`) and the one the shell's `cd` goes to
+    if (!st.dirs || !path.isAbsolute(dir)) { st.dirs = null; return; }
     let phys = dir; try { phys = fs.realpathSync.native(dir); } catch { /* not there: `git` fails in it, so it is held */ }
-    if (st.dirs) st.dirs = path.isAbsolute(dir) ? [...new Set(st.dirs.concat(phys, path.resolve(dir)))] : null;
+    st.dirs = [...new Set(st.dirs.concat(phys, path.resolve(dir)))];
   };
   const judgeWords = (sg, inText) => {
     const ws = sg.words;
     const fe = ws.map((x, k) => (gitWord(ws, k) ? foreachAt(ws, k) : -1)).filter((f) => f >= 0);
+    const hash = hashAt(ws);
     for (let i = 0; i < ws.length; i++) {
       const w = ws[i]; const b = w.mark ? "" : path.basename(w.t);
-      if (!flatRead && !w.mark && !commented(ws, i)) follow(ws, i);
+      if (!flatRead && !w.mark && i <= hash) follow(ws, i);
       if ((b !== "git" && b !== "gh") || w.t.startsWith("-") || isAssign(w) || (w.q && path.basename(w.blank) !== b && !atCommand(ws, i))) continue;
       const pre = ws.slice(0, i).filter((x) => !x.mark); const after = ws.slice(i + 1); const end = after.findIndex((x) => x.mark === "end");
       const own = end < 0 ? after : after.slice(0, end);
@@ -1994,7 +1997,7 @@ function bashBranch(ev) {
         const before = cmdOf(ws, i);
         ghAt = { opt: !flatRead && optioned(before), ran: st.ran || ws.slice(0, i).some((x) => x.mark === "end") };
         const looksUp = before.some((x, k) => path.basename(x.t) === "command" && before.slice(k + 1).some((y) => /^-[vV]$/.test(y.t)));
-        if (!flatRead && !looksUp && !commented(ws, i) && atCommand(ws, i)) ghName(own.filter((x) => !x.mark));
+        if (!flatRead && !looksUp && i <= hash && atCommand(ws, i)) ghName(own.filter((x) => !x.mark));
       }
       const run = (list) => {
         const a = list.filter((x) => !x.mark);
