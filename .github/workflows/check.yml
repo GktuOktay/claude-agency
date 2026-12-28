@@ -31,12 +31,11 @@ jobs:
       r3: ${{ steps.reuse.outputs.r3 }}
     steps:
       # pinned to a commit (actions/checkout v7.0.1); update deliberately, not by floating tag
+      # full history (spec 0064): md-freeze (appsec S-02) and PB-1 need origin/main; only this action uses the token to fetch
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
+          fetch-depth: 0
           persist-credentials: false
-      # appsec S-02: md-freeze anchors on origin/main; the shallow checkout may not have it
-      - name: Fetch main
-        run: git fetch --no-tags --depth=1 origin +main:refs/remotes/origin/main
       - name: Versions
         run: node --version && git --version
       # only this step gets the token; any doubt gives "full"
