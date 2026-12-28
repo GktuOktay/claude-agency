@@ -20,6 +20,8 @@
 - Ruling: `GIT_GRAFT_FILE=/dev/null/none` — var olamayacak bir yol, git ipucu yazmiyor (test stderr'de tek satir sayiyor) — yok.
 - Ruling: S-23 icin test yok (fold test istemiyor) — INFO, yalniz yerel dosya — `.git` icinde artik dosya.
 
+- `harness/bin/check --fast` (bir kez; agac fed7d66 ile ayni): `CHECK FAILED`; tek kirmizi `desk.sh` AC-40 zamanlama satirlari (p95 577/300, 1429/300, 762/150 ms; makinede baska agir test vardi). Diger takimlar yesil (lint kurallari 858, tools 161, guard 5977). SKIP: `AC-3 name not valid UTF-8`. Kanit AC-40 icin CI'da.
+
 ## Acik / kanitlanmamis
 - ENGEL (spec celiskisi): section 7'deki `CLAUDE.md` satiri (713 bayt) her oturumda yuklenen dosyalari 34761 bayta cikarir; butce 34060 (`harness/bin/lint.js`, `SESSION_BUDGET`; tabanda 34048). `harness/bin/check --fast`: `LINT RULE TESTS FAILED: 855 passed, 3 failed` (`0037 AC-6`, "ok index-budget"). Bu haliyle AC-2 saglanamaz. Test ve butce degistirilmedi; karar CEO'nun.
 - AC-2 (CI kosusu) ve AC-5 (temiz klon) bu pakette calistirilmadi.
