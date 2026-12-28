@@ -2,6 +2,8 @@
 
 Date: 2026-12-27. Before signature. Read-only, except P-5, which reports write commands observed in the same session. `<owner>` stands for the account name. The facts were handed over by the main session; `business-analyst` wrote them down and ran nothing. Where no command was handed over, the table says so.
 
+Details of the private repository (run ids, the answer on branch protection) were removed on 2026-12-28, because this file becomes public.
+
 ## P-1: Public repository `claude-agency-v2`
 
 `git ls-remote --heads --tags origin`
@@ -24,20 +26,14 @@ Date: 2026-12-27. Before signature. Read-only, except P-5, which reports write c
 | `gh repo view` | `PRIVATE`, default branch `main` |
 | anonymous HTTP request | 404 |
 | read of the branches (command not recorded) | `main`, `test`, `dev` at the commits of P-1, and an unrelated branch `notes` |
-| read of the branch protection (command not recorded) | HTTP 403 "Upgrade to GitHub Pro or make this repository public to enable this feature" |
 
-Check runs there, all failed:
-
-| Run | Branch | Note |
-|---|---|---|
-| 52147958882 | `main` | step "Fetch main": "could not read Username" |
-| 52148261092 | `test` | step not recorded |
-| 52148266864 | `dev` | step not recorded |
+- The present plan offers no branch protection for a private repository.
+- The three check runs there (`main`, `test`, `dev`) failed. On `main` the failing step was "Fetch main": "could not read Username". For the other two the step was not recorded.
 
 ## P-3: CI minutes
 
 - Billing usage: 404 with the present token; it needs the "user" scope. The figure of 2,000 minutes a month stays unverified.
-- Run 52144692184: the parts took about 5.5, 8.4 and 4.4 minutes, plus the final job. That is about 21 billed minutes.
+- One full run: the parts took about 5.5, 8.4 and 4.4 minutes, plus the final job. That is about 21 billed minutes.
 - At least 300 runs since 2026-12-01 (the limit of the list was reached).
 
 ## P-4: First version

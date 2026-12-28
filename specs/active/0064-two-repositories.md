@@ -1,22 +1,24 @@
 # Spec 0064 — Two repositories: public product, private development
 
-- Status: Draft
+- Status: Awaiting approval
 - Tier: full, Lane 3
 - Previous spec: 0023 and 0024 (merge rules), 0058 (CI parts and reuse)
-- Self-critique: done; gate rounds 1 and 2 folded (`docs/kanit/0064-gates-r1.md`)
-- Unlocks: `CLAUDE.md`, `.github/workflows/check.yml`, `harness/bin/publish.sh`, `harness/test/tools.sh`
+- Self-critique: done; gates in section 14
+- Delta 1: `docs/kanit/0064-delta.md`; signature bd2fc7d2e4ea is void, re-sign required
+- Unlocks: `CLAUDE.md`, `.github/workflows/check.yml`, `harness/bin/publish.sh`, `harness/bin/lint.js`, `harness/test/tools.sh`
 
 ## Summary
 **Problem.** The product and the notes about developing it live in one public repository, `claude-agency-v2`. The CEO wants the public repository to be called `claude-agency`, with only `main`, and development to happen in the private `claude-agency-dev`. That repository exists, but CI fails there (probe).
 
-**Change (four files and one page).**
-1. `check.yml`: the checkout fetches the full history itself; the step that fetches `main` without credentials is deleted. This works in a public and in a private repository.
+**Change (five files and one page).**
+1. `check.yml`: the checkout fetches the full history itself; the step that fetches `main` without credentials is deleted.
 2. `harness/bin/publish.sh` (new, local only): builds one commit from a tested `main` without the development notes, on top of the public `main`. It never pushes.
 3. `CLAUDE.md` rule 4: one added line. After the switch the usual freedoms hold only in the private repository, and every write to the public one is a public release that the CEO approves.
 4. `site/index.html`: the repository name in four lines.
 5. `harness/test/tools.sh`: tests for item 2.
+6. `harness/bin/lint.js`: a higher size budget for the session files (item 3 and spec 0062).
 
-**Delivery.** In the current repository, where CI works, before specs 0063, 0062 and 0061. Then the switch (section 10).
+**Delivery.** In the current repository, before specs 0063, 0062 and 0061. Then the switch (section 10).
 
 **Lane 3 because** it changes `CLAUDE.md` and a workflow file, and sets the boundary between private and public content.
 
@@ -27,10 +29,10 @@
 ## 1. Intent
 CEO, 2026-12-27 (translated): "The notes we take for developing the agency are separate, the developed structure is separate. Let this structure be called claude agency, drop the 2. The public one stays as claude agency directly and has only the main branch. The development one becomes claude agency dev."
 
-Interpretation: a visitor sees the product, not the working notes. All work, including specs, evidence and the `dev` -> `test` -> `main` path, happens in the private repository. The public one receives a finished state only when the CEO says so.
+Interpretation: a visitor sees the product, not the working notes. All work, including specs, evidence and the `dev` -> `test` -> `main` path, happens in the private repository.
 
 ## 2. Market summary (Product)
-None: internal repository layout, no product decision.
+None: internal layout.
 
 ## 3. Requirements (EARS)
 - REQ-1 — When a pull request or a push to `dev`, `test` or `main` occurs in a private repository, the CI check shall run to completion without a stored credential.
@@ -51,7 +53,7 @@ No UI change. Only the repository name in the links and the install command of t
 - [ ] AC-3 — In a throwaway repository with `refs/remotes/origin/main` and `refs/remotes/public/main` set, `publish.sh <source>` prints one commit id. Its only parent is the public `main`; author and committer are the fixed no-reply identity; excluded paths and a file in a new `docs/` folder are absent; every kept file has the content and mode it has in `<source>`; a second run gives the same tree id; index, working tree, branches and `HEAD` are unchanged. It also works on top of an earlier publication. The same test builds the published tree from the current `HEAD` of the repository under test; its root entries and `docs/` files are exactly those of section 7; in a checkout of it `lint.js` and `site-data.js --check` exit 0.
 - [ ] AC-4 — `publish.sh` exits non-zero, prints no commit id and creates no commit for each of: no argument; an extra argument; a short or non-hex id; an unknown id; a source outside `origin/main`; a source that exists only in the public history; `refs/remotes/public/main` missing; a public `main` equal to `<source>`; a direct change on the public `main`; an unknown root file; an unknown root folder (both named in the message); a published entry of mode 120000; one of mode 160000. Outside comments the script has no `push`, `fetch`, `gh`, `curl` or `wget`.
 - [ ] AC-5 — In a fresh clone with `origin/main` at the delivery head and `public/main` at the current public `main`, the built commit is checked out and `origin/main` is then set to the current public `main`. `CI=true ./harness/bin/check` ends with `CHECK GREEN (full)`, and every relative link in `README.md` points to an existing file.
-- [ ] AC-6 — `CLAUDE.md` contains the line of section 7 exactly once, directly after the "Not asked either" paragraph of rule 4; no other line of the file changes; `node harness/bin/lint.js` exits 0.
+- [ ] AC-6 — `CLAUDE.md` contains the line of section 7 exactly once, directly after the "Not asked either" paragraph of rule 4; no other line of the file changes. The diff of `harness/bin/lint.js` is only the two lines of section 7, with `SESSION_BUDGET = 35900`; `node harness/bin/lint.js` exits 0 and prints no `index-budget` WARN.
 - [ ] AC-7 — `site/index.html` contains no `claude-agency-v2`; the four changed lines name `claude-agency`; `node harness/bin/site-data.js --check` exits 0.
 - [ ] AC-8 — In the private repository the `main` push run of S2 and the `dev` push run of S3 are successful, the `test` push run of S3 prints `CHECK REUSED: run <id>`, and the PR run of S7 is successful.
 - [ ] AC-9 — After the switch, `git ls-remote --heads` on the public repository lists only `main`, at the commit recorded in S1. Every other head recorded there is an ancestor of the public `main` or of a private branch. `git remote get-url --push --all origin` and `gh repo view` name the private repository, `git remote get-url --push public` prints `DISABLED`, and an anonymous request for the private repository answers 404.
@@ -63,18 +65,18 @@ Empty, loading and error states of a screen: none, no screen changes. Unauthoriz
 
 | Option | Result |
 |---|---|
-| A. `fetch-depth: 0` in the pinned checkout action, delete our fetch step (**chosen**) | One line added, one step removed. Only the action handles the token for fetching, and `persist-credentials: false` removes it afterwards. |
-| B. Give our fetch step the token | Not enough: `harness/test/fixtures/desk/core.test.js` runs its own `git fetch --unshallow` when it finds no merge base, so part 2 would still fail. |
+| A. `fetch-depth: 0` in the pinned checkout action, delete our fetch step (**chosen**) | Only the action handles the token for fetching, and `persist-credentials: false` removes it afterwards. |
+| B. Give our fetch step the token | Not enough: `harness/test/fixtures/desk/core.test.js` runs its own `git fetch --unshallow`, so part 2 would still fail. |
 | C. Keep the credential in the checkout | Every later step, including tests, could read the token. Rejected. |
 
-`harness/bin/ci-reuse.js` needs no change: it already sends the token, and any refusal by the API yields `full`: a slower run, not a false green.
+`harness/bin/ci-reuse.js` needs no change: it already sends the token, and any refusal by the API yields `full`.
 
 **From private `main` to public `main`.**
 
 | Option | Result |
 |---|---|
 | A. A small script builds a filtered commit locally; the push stays a separate, approved act (**chosen**) | Reproducible from a commit; no dependency; no token; private history is not published. |
-| B. Push the private `main` as it is | Publishes every spec and note again. Contradicts the request. |
+| B. Push the private `main` as it is | Publishes every spec and note again. |
 | C. A workflow pushes to the public repository | Needs a stored write token and publishes without an approval in front. Rejected. |
 | D. Remove the notes from the private `main` too | The signature, lint and merge rules read them on `main`. Rejected. |
 
@@ -91,18 +93,18 @@ flowchart LR
   C --> R[PR and check in public repo]
   R --> U[main, public]
 ```
-Description: the first five steps are private; nothing passes the CEO approval on its own. Text equivalent: feature -> `dev` -> `test` -> private `main` -> local filtered commit -> CEO approval -> PR with a green check in the public repository -> public `main`.
+Description: the first five steps are private; nothing passes the CEO approval on its own. Text equivalent: feature -> `dev` -> `test` -> private `main` -> local filtered commit -> CEO approval -> public PR with a green check -> public `main`.
 
 ## 7. Data and API contract
-**`sh harness/bin/publish.sh <source>`**, run in the development checkout. `<source>` is the full 40-character id of a commit in `refs/remotes/origin/main`. It is the only argument. The parent is always `refs/remotes/public/main`; this ref need not be in `origin/main`, because after the first publication it is not.
+**`sh harness/bin/publish.sh <source>`**, run in a clean checkout (section 10). `<source>`, the only argument, is the full 40-character id of a commit in `refs/remotes/origin/main`. The parent is always `refs/remotes/public/main`; it need not be in `origin/main`.
 
 - **Build.** A temporary index, `git write-tree`, `git commit-tree`, message `Publish <source>`. Output: the new commit id only. On refusal: non-zero exit and one line on standard error.
-- **Path list.** It stands in the script as marked comment lines, exact names without patterns, and the script reads it from the script file in the commit it builds. So an old source gives the same tree later, even if the list has changed since.
+- **Path list.** It stands in the script as marked comment lines, exact names without patterns, and the script reads it from the script file in the commit it builds, so an old source always gives the same tree.
 - **Direct change on the public `main`.** The script accepts the public `main` in two cases only. Either it is an ancestor of `<source>`, not `<source>` itself, or its subject is `Publish <id>`, `<id>` is in `origin/main`, and rebuilding `<id>` gives exactly its tree. Otherwise it refuses: apply the change privately, then `git merge -s ours <public main>` (a plain merge deletes the notes).
 - **Modes.** Only 100644 and 100755 are published.
-- **Identity.** Author and committer are the account name and its GitHub no-reply address, as in the existing merge commits; the engineer reads them there. No personal address.
+- **Identity.** Author and committer are the account name and its GitHub no-reply address, as in the existing merge commits. No personal address.
 
-The header comment holds the publication steps of section 10. Expected size: about 50 lines without comments.
+The header comment holds the publication steps of section 10.
 
 **Published paths.** A top-level entry that this table does not name is refused.
 
@@ -132,11 +134,13 @@ If AC-3 or AC-5 shows that one more `docs/` file is needed, the engineer adds th
 ```
    Two repositories (spec 0064): this rule applies to `origin` as written above only while `gh repo view <push address of origin> --json name` prints `claude-agency-v2`. Otherwise the branches, both exceptions and the actions not asked hold only where `git remote get-url --push --all origin` prints only the address of the private `claude-agency-dev`; with any other `origin` every push, merge and PR needs the CEO. Otherwise, whatever `origin` is, every write to the public repository (push, branch, PR, issue, comment, setting) is a public release: the CEO approves each publication once, for one commit id (its branch, PR, merge and branch deletion), and its content comes only from `harness/bin/publish.sh`.
 ```
-The line only narrows the rule. Before the rename it changes nothing, so 0064 itself is delivered as usual. `.claude/rules/routing.md` and the delivery-management playbook name no repository and stay correct.
+The line only narrows the rule. Before the rename it changes nothing, so 0064 itself is delivered as usual. `routing.md` and the delivery-management playbook name no repository.
 
-**`site/index.html`**, lines 221, 515, 516 and 517: `claude-agency-v2` becomes `claude-agency`. They are outside the generated block.
+**`harness/bin/lint.js`**, two lines: `SESSION_BUDGET` becomes 35900, and the comment above it ends "plus 521 at spec 0055, plus 1,840 at spec 0064 (0062 included)." The session files reach 34,761 bytes with this spec and 35,839 with 0062.
 
-Entities: none, so no entity diagram.
+**`site/index.html`**, lines 221, 515, 516 and 517: `claude-agency-v2` becomes `claude-agency`.
+
+Entities: none.
 
 ## 8. Threat model and security
 Sensitive area: none (no personal data, money or identity). Trust boundary: private repository to public repository.
@@ -149,10 +153,10 @@ Sensitive area: none (no personal data, money or identity). Trust boundary: priv
 | Publication without approval | Rule 4 is the control, and the script cannot push. The guard is not a control here: a single plain push to another address passed it in `auto` mode (probe). The push address of `public` is `DISABLED`, which stops a push by mistake. |
 | Unprotected private branches | The present plan offers no protection there (probe). Until that changes, rule 4 alone stops a merge without green CI, a forced push or a deletion. The CEO decides before S4. |
 | Token leak in CI | No stored secret. The run's own read-only token is used by the checkout action and `ci-reuse.js` only. |
-| A note is thought to be deleted from the public | It is not: what was published up to the switch stays in the public history. |
+| A note is thought to be deleted from the public | No: what was published stays in the public history. |
 | `origin` points at the wrong repository | AC-9 checks git and `gh` separately, because `gh` keeps its own default. |
 
-Pre-checks: Token lifetime (TTL, refresh, revocation): GitHub issues the CI token per job and it ends with the job; no other token | Idempotency of writes and retries: the script gives the same tree each time; each switch step checks its state first | Tenant isolation (for example row-level security): none, no tenants | Dev and prod secrets separate: none, no secret in either repository | Rollback: section 10.
+Pre-checks: Token lifetime: the CI token ends with its job; no other token | Idempotency: the script gives the same tree each time; each switch step checks its state first | Tenant isolation: none, no tenants | Dev and prod secrets separate: none, no secret in either repository | Rollback: section 10.
 
 ## 9. Test and evidence plan
 | Criterion | Test | Layer | Profile |
@@ -194,8 +198,8 @@ If S2 or S3 is red, the switch stops there and work continues in the current rep
 
 **Publication, later, each time.**
 1. `<source>` is the head of the private `main`. The `check` run on exactly this commit completed with success.
-2. Fetch both remotes. `<public main>` is the id `git ls-remote` gives for `main` at the full public address; `refs/remotes/public/main` equals it. Run `publish.sh <source>`.
-3. `git rev-list <public main>..<commit>` prints exactly one id, `<commit>`. The full check passes on the built commit as in AC-5, and a scan of the added lines finds no token, key, home path or email address.
+2. Fetch both remotes. `<public main>` is the id `git ls-remote` gives for `main` at the full public address; `refs/remotes/public/main` equals it. Run `publish.sh <source>` from a clean checkout of `<source>`; for a rollback, of the private `main`.
+3. `git rev-list <public main>..<commit>` prints exactly one id, `<commit>`. The full check passes on the built commit as in AC-5. A scan of the added lines finds no token or key, and no home path or email address except the no-reply identity of section 7, `*.invalid` addresses, `~/` and `$HOME` paths without a person's name, and invented paths or addresses under `harness/test/`; the approval request lists every hit.
 4. The approval request shows the run id, `<public main>`, `<commit>` and `git -c core.quotePath=true diff --raw --no-renames --abbrev=40 <public main> <commit>`, added paths first. It says: "Disclosure is final at the push of the temporary branch; a revert does not withdraw it."
 5. After approval: push by full address to the branch `publish/<first 12 of source>`; open a PR titled `Publish <source>` with an empty body; wait for its check.
 6. Just before the merge the public `main` is still the commit's parent. Merge with a merge commit and `--match-head-commit <commit>`, subject `Publish <source>`, empty body.
@@ -224,15 +228,15 @@ Description: the rename happens only after CI is proven in the private repositor
 ## 12. Task list (atomic)
 | Code | Task | AC | Owning unit | Depends on | Blocks |
 |---|---|---|---|---|---|
-| F1-T1 | Workflow, script with tests, `CLAUDE.md` line, page links | AC-1 to AC-4, AC-6, AC-7 | devops-sre | none | F1-T2 |
+| F1-T1 | Workflow, script with tests, `CLAUDE.md` line, budget in `harness/bin/lint.js`, page links | AC-1 to AC-4, AC-6, AC-7 | devops-sre | none | F1-T2 |
 | F1-T2 | Review and evidence, published tree included | AC-1 to AC-7 | qa-engineer, appsec | F1-T1 | F2-T1 |
 | F2-T1 | Switch S1 to S7 after the merge, evidence file | AC-8, AC-9 | devops-sre | F1-T2 | none |
 
 ## Work packets
 | Task | Read (sections / AC ids) | Files touched | Unit |
 |---|---|---|---|
-| F1-T1 build | 6, 7, 10 (Publication) / AC-1 to AC-4, AC-6, AC-7; `.claude/skills/qa-verification/refs/test-speeds.md` TST-8 to TST-10 | `.github/workflows/check.yml`, `harness/bin/publish.sh`, `harness/test/tools.sh`, `CLAUDE.md`, `site/index.html` | devops-sre |
-| F1-T2 review | 5, 7, 8 / AC-1 to AC-7 | `docs/kanit/0064-qa.md`, `docs/kanit/0064-appsec.md`, `docs/kanit/0064-audit.md`, `docs/kanit/0064-quality.md`, `docs/kanit/0064-folds.md`, `docs/kanit/0064-teslim.md` | qa-engineer, appsec |
+| F1-T1 build | 6, 7, 10 (Publication) / AC-1 to AC-4, AC-6, AC-7; `.claude/skills/qa-verification/refs/test-speeds.md` TST-8 to TST-10 | `.github/workflows/check.yml`, `harness/bin/publish.sh`, `harness/bin/lint.js`, `harness/test/tools.sh`, `CLAUDE.md`, `site/index.html` | devops-sre |
+| F1-T2 review | 5, 7, 8 / AC-1 to AC-7 | `docs/kanit/0064-*` | qa-engineer, appsec |
 | F2-T1 switch | 10 / AC-8, AC-9 | `docs/kanit/0064-switch.md` | devops-sre |
 
 **Overlap with unsigned specs.** 0061 also names `harness/test/tools.sh`: 0064 only adds one block, and 0061 is rebased after it. No shared file with 0062 or 0063.
@@ -251,17 +255,16 @@ Open questions: none. The plan decision belongs to S4. Gates: round 1 folded; ro
 
 ---
 ## Signature record (CEO only)
-Approved by / on: <!-- recorded under approvals/ by harness/approval.js; this line is informational, validity lives in the signature file -->
+Approved by / on: <!-- informational; the signature lives under approvals/ -->
 
 ## Assumptions (for the end-of-job report)
-- `Type 1` — The public tree leaves out `specs/`, `plans/`, `approvals/` and all of `docs/` except the six files of section 7 — the CEO asked for the product there and the notes in the private repository.
+- `Type 1` — The public tree leaves out `specs/`, `plans/`, `approvals/` and all of `docs/` except the six files of section 7 — the CEO's request (section 1).
 - `Type 1` — Notes already in the public history stay readable there — removing them needs a history rewrite and a forced push.
 - `Type 1` — Every publication is one filtered commit through a PR in the public repository, one approval per commit id; a temporary branch exists there until the merge.
 - `Type 1` — The public `main` keeps its content after the switch until the final release — standing instruction of the CEO.
-- `Type 1` — Development moves to a private repository without branch protection unless the CEO takes GitHub Pro. Recommendation: Pro; he is asked before S4, not now.
+- `Type 1` — Development moves to a private repository without branch protection unless the CEO takes GitHub Pro; he is asked before S4.
 - Type 3 — Between the delivery and S4 the page link and the install command lead to the archived first version — S4 follows soon after the merge.
-- Unverified — the 2,000 minutes of a free plan.
-- Unverified — that `fetch-depth: 0` of the pinned action also brings `origin/main` in a PR run; AC-2 proves it, and lint fails if it does not.
+- Unverified — that `fetch-depth: 0` of the pinned action also brings `origin/main` in a PR run; AC-2 proves it.
 
 ## Scorecard (end of job)
 | Measure | Value |
