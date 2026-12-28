@@ -1,4 +1,4 @@
-Note: the round 1 text below was shortened by the delivery before it was committed (private repository details replaced by "(removed)"); findings and verdict are unchanged.
+Note: the round 1 text below was shortened by the delivery before it was committed. "(removed)" replaces details of the private repository (two lines), a test e-mail address and the commit identity; findings and verdict are unchanged.
 
 # Spec 0064 - AppSec, round 1
 

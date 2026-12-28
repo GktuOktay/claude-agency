@@ -91,3 +91,28 @@ The spec says so in section 9 ("after merge"), section 10 and packet F2-T1. This
 **Resource notes:** no new dependency. AC-5 needed a repeat because other suites ran on the same machine; run it without parallel load next time.
 
 **Not checked:** signature validity, the live settings of the private repository, and AppSec round 2 beyond your summary. One `find` command failed on shell quoting. The loop hook refused one repeat read of the PR as its budget warning, and I did not repeat it. I wrote no files.
+
+## Round 2 (records), head a0775779cce0f56c227995ead6f6f34fc02cc94a
+
+```
+Spec: 0064
+Gate: internal-auditor
+Round: 2
+Head: a0775779cce0f56c227995ead6f6f34fc02cc94a (code head 587ef497fbfce5776d0751f63bc0f38042ee7306)
+Verdict: CLEAN, with the conditions below
+Open findings: 2 (INFO 2: A-4, A-6); accepted residual: S-25 (LOW), Q-8 = S-23, Q-5, Q-6, Q-7 (INFO)
+```
+The diff 587ef49..a077577 is one commit and touches seven files, all `docs/kanit/0064-*`. The code is unchanged. The spec's sha256 still starts with 3364989888aa.
+
+| Id | State | Evidence |
+|---|---|---|
+| A-1 MEDIUM | closed | QA round 2 with its final `pass` is committed. The AppSec round 2 text equals the original report. I saw `CHECK GREEN (full)` and `check exit 0` in the second AC-5 log. |
+| A-2 LOW | closed | The folds file records Q-8 = S-23, S-25, Q-5, Q-6 and Q-7 as accepted residual risk; line 4 is corrected. |
+| A-3 LOW | closed as a record | The probe note now says what stays readable in earlier commits. The remaining risk is S-25 (LOW), which the CEO must be told about. The AppSec file has a note on the edits, see A-6. |
+| A-4 INFO | open until the merge request | The request must name the move of spec 0060; I have not seen that request. |
+| A-5 INFO | closed | `0064-teslim.md` line 7 and its last section are up to date. |
+| A-6 INFO, new | real | Line 1 of `0064-appsec.md` says only private repository details were replaced by "(removed)". Two of the four edited lines hid a test address and the commit identity instead. Findings and verdict are not affected. Correct the sentence in the commit that adds this text. |
+
+Pattern scan of the added lines: no secret, home path or personal e-mail; the only hits are `t@example.invalid` and a `/Users/...` placeholder. QO-01 is answered by this section.
+Conditions before the merge: (1) the next commit touches only `docs/kanit/0064-audit.md` and line 1 of `0064-appsec.md`; (2) all CI checks succeed on the final PR head (AC-2); (3) the CEO decides on `main`, and the request names the 0060 move, S-25 and the open AC-8 and AC-9.
+Not checked: signature validity, QA's AC-40 figures, and who wrote the residual-risk section. No suite was rerun, because the code did not change.
