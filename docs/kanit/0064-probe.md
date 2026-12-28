@@ -2,7 +2,7 @@
 
 Date: 2026-12-27. Before signature. Read-only, except P-5, which reports write commands observed in the same session. `<owner>` stands for the account name. The facts were handed over by the main session; `business-analyst` wrote them down and ran nothing. Where no command was handed over, the table says so.
 
-Details of the private repository (run ids, the answer on branch protection) were removed on 2026-12-28, because this file becomes public.
+Details of the private repository (run ids, the quoted answer on branch protection) were removed from the current text on 2026-12-28, because this file becomes public. They remain readable in earlier commits of this branch. That branch protection is missing there is still stated below and in the signed spec. This is accepted as residual risk (S-25, `docs/kanit/0064-folds.md`); no secret is exposed.
 
 ## P-1: Public repository `claude-agency-v2`
 
