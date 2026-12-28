@@ -321,6 +321,21 @@ entry 100644 "$blob" newdir/f; no "an unknown root folder" "$e"
 t "0064 AC-4 the unknown root folder is named" 1 "$(grep -c 'newdir' "$T/pb/err")"
 entry 120000 "$blob" harness/link; no "a published entry of mode 120000" "$e"
 entry 160000 "$next" harness/sub; no "a published entry of mode 160000" "$e"
+# folds S-19 to S-21 and Q-3
+ref origin "$next"; direct=$(pg commit-tree "$merged^{tree}" -p "$merged" -m fix); ref public "$direct"
+printf '%s %s\n' "$next" "$direct" > "$R/.git/info/grafts"; no "a graft does not hide a direct change" "$next"; rm -f "$R/.git/info/grafts"
+pg replace --graft "$next" "$direct"; no "a replace ref does not hide a direct change" "$next"; pg replace -d "$next" >/dev/null
+side=$(pg commit-tree "$next^{tree}" -p "$next" -m side)
+ref public "$(pg commit-tree "$out2^{tree}" -p "$merged" -m "Publish $side")"; no "a Publish id outside origin/main" "$next"
+ref public "$merged"
+listed() { # listed <line>: origin/main becomes next with this line added to the path list
+  entry 100644 "$({ pg show "$next:harness/bin/publish.sh"; printf '%s\n' "$1"; } | pg hash-object -w --stdin)" harness/bin/publish.sh; }
+listed '#publish docs'; no "a bare docs list line" "$e"
+listed '#publish docs/kanit/note.md extra'; no "a list line with a second word" "$e"
+listed '  #publish docs/kanit/note.md'; no "an indented list line" "$e"
+# a relative temporary folder whose name awk reads as an assignment, so it keeps nothing
+mkdir -p "$T/pb/bin"; printf '#!/bin/sh\nmkdir -p v=x/t && echo v=x/t\n' > "$T/pb/bin/mktemp"; chmod +x "$T/pb/bin/mktemp"
+ref origin "$next"; ref public "$base"; oldpath=$PATH; PATH="$T/pb/bin:$PATH"; no "an empty keep list" "$next" </dev/null; PATH=$oldpath; ref public "$merged"
 t "0064 AC-4 no push, fetch, gh, curl or wget outside comments" "1 0" "$([ -f "$PUB" ] && echo 1) $(grep -v '^[[:space:]]*#' "$PUB" 2>/dev/null | grep -cwE 'push|fetch|gh|curl|wget')"
 
 # the published tree of the repository under test

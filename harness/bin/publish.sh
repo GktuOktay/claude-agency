@@ -10,10 +10,13 @@
 # Publication, each time, only when the CEO orders the release:
 # 1. <source> is the head of the private main. The `check` run on exactly this commit completed with success.
 # 2. Fetch both remotes. <public main> is the id `git ls-remote` gives for main at the full public address;
-#    refs/remotes/public/main equals it. Run publish.sh <source>.
+#    refs/remotes/public/main equals it. Run publish.sh <source> from a clean checkout of <source>; for a
+#    rollback, of the private main.
 # 3. `git rev-list <public main>..<commit>` prints exactly one id, <commit>. The full check passes on the
-#    built commit (fresh clone, origin/main then set to the current public main), and a scan of the added
-#    lines finds no token, key, home path or email address.
+#    built commit (fresh clone, origin/main then set to the current public main). A scan of the added lines
+#    finds no token or key, and no home path or email address except the no-reply identity below,
+#    *.invalid addresses, ~/ and $HOME paths without a person's name, and invented paths or addresses under
+#    harness/test/; the approval request lists every hit.
 # 4. The approval request shows the run id, <public main>, <commit> and
 #    `git -c core.quotePath=true diff --raw --no-renames --abbrev=40 <public main> <commit>`, added paths
 #    first. It says: "Disclosure is final at the push of the temporary branch; a revert does not withdraw it."
@@ -52,7 +55,7 @@
 #private plans
 #private approvals
 set -eu
-export GIT_NO_REPLACE_OBJECTS=1
+export GIT_NO_REPLACE_OBJECTS=1 GIT_GRAFT_FILE=/dev/null/none # a path that cannot exist: no grafts, no hint
 die() { echo "publish: $*" >&2; exit 1; }
 hex40() { [ ${#1} -eq 40 ] || return 1; case $1 in *[!0-9a-f]*) return 1 ;; esac; }
 commit() { git rev-parse -q --verify "$1^{commit}"; }
@@ -64,6 +67,8 @@ build() {
   git -c core.quotePath=false ls-tree -r --full-tree "$1" >"$tmp/all" || die "cannot read the tree of $1"
   awk '
     FILENAME == ARGV[1] {
+      if (($1 == "#publish" || $1 == "#private") && ($0 !~ /^#(publish|private) [^ ]+$/ || $2 == "docs")) {
+        print "publish: bad path list line: " $0 > "/dev/stderr"; exit 1 }
       if ($1 == "#publish") { pub[$2] = 1; if (split($2, a, "/") > 1) parent[a[1]] = 1 }
       else if ($1 == "#private") priv[$2] = 1
       next
@@ -76,8 +81,9 @@ build() {
     bad { print "publish: " bad > "/dev/stderr"; exit 1 }
     { print }
   ' "$tmp/list" "$tmp/all" >"$tmp/keep" || return 1
+  [ -s "$tmp/keep" ] || die "nothing to publish in $1"
   rm -f "$tmp/index"
-  GIT_INDEX_FILE="$tmp/index" git update-index --index-info <"$tmp/keep" || die "cannot build the index"
+  GIT_INDEX_FILE="$tmp/index" git -c core.splitIndex=false update-index --index-info <"$tmp/keep" || die "cannot build the index"
   GIT_INDEX_FILE="$tmp/index" git write-tree
 }
 
